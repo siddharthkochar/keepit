@@ -1,0 +1,23 @@
+# KeepIt. Create both folders before the first start; KeepIt does not start if one is missing.
+services:
+  keepit:
+    image: ${KEEPIT_IMAGE:-keepit:latest}
+    container_name: keepit
+    restart: unless-stopped
+    mem_limit: 600m
+    memswap_limit: 600m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${KEEPIT_PORT:-8080}:8080"
+    environment:
+      KEEPIT_PUBLIC_URL: ${KEEPIT_PUBLIC_URL:-}
+    volumes:
+      - type: bind
+        source: ${KEEPIT_DATA_DIR:?folder for saved items}
+        target: /data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${KEEPIT_CONFIG_DIR:?folder for accounts and search}
+        target: /config
+        bind: {create_host_path: false}

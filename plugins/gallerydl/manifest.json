@@ -1,0 +1,9 @@
+{
+  "name": "gallerydl",
+  "version": "1.0",
+  "hosts": ["imgur.com", "flickr.com", "pixiv.net", "bsky.app", "instagram.com", "pinterest.com", "tumblr.com", "deviantart.com", "artstation.com"],
+  "returns": ["text"],
+  "command": ["keepit", "plugin", "gallerydl"],
+  "html": false,
+  "timeoutSeconds": 180
+}

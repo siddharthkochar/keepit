@@ -1,0 +1,9 @@
+{
+  "name": "github",
+  "version": "1.0",
+  "hosts": ["github.com"],
+  "returns": ["text"],
+  "command": ["keepit", "plugin", "github"],
+  "html": true,
+  "timeoutSeconds": 90
+}

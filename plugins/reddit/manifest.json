@@ -1,0 +1,9 @@
+{
+  "name": "reddit",
+  "version": "1.0",
+  "hosts": ["reddit.com", "redd.it"],
+  "returns": ["text"],
+  "command": ["keepit", "plugin", "reddit"],
+  "html": true,
+  "timeoutSeconds": 90
+}

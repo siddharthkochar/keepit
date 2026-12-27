@@ -1,0 +1,9 @@
+{
+  "name": "page",
+  "version": "1.0",
+  "hosts": ["*"],
+  "returns": ["text"],
+  "command": ["python3", "-I", "{dir}/page.py"],
+  "html": true,
+  "timeoutSeconds": 90
+}

@@ -1,0 +1,9 @@
+{
+  "name": "ytdlp",
+  "version": "1.0",
+  "hosts": ["*"],
+  "returns": ["video"],
+  "command": ["keepit", "plugin", "ytdlp"],
+  "html": false,
+  "timeoutSeconds": 1800
+}

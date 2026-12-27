@@ -1,0 +1,9 @@
+{
+  "name": "ytdlp-text",
+  "version": "1.0",
+  "hosts": ["youtube.com", "youtu.be", "vimeo.com", "dailymotion.com", "tiktok.com", "twitch.tv", "streamable.com"],
+  "returns": ["text"],
+  "command": ["keepit", "plugin", "ytdlp"],
+  "html": false,
+  "timeoutSeconds": 120
+}

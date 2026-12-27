@@ -1,0 +1,9 @@
+{
+  "name": "x",
+  "version": "1.0",
+  "hosts": ["x.com", "twitter.com"],
+  "returns": ["text"],
+  "command": ["keepit", "plugin", "x"],
+  "html": false,
+  "timeoutSeconds": 120
+}

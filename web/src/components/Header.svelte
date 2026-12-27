@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { post } from '../lib/api';
   import { list, type KindFilter } from '../lib/list.svelte';
   import { go, openItem, session } from '../lib/session.svelte';
@@ -18,9 +19,12 @@
 
   let value = $state(list.q);
   let creating = false;
-  // Filters cleared elsewhere (saving a link, "Show everything") also empty the box.
+  // The search cleared elsewhere (saving a link, "Show everything") also empties the box.
   $effect(() => {
-    if (list.q === '' && !isUrl(value)) value = '';
+    if (list.q === '')
+      untrack(() => {
+        if (!isUrl(value)) value = '';
+      });
   });
 
   function save(url: string) {
@@ -31,9 +35,7 @@
   }
 
   function input(e: Event) {
-    const box = e.target as HTMLInputElement;
     const kind = (e as InputEvent).inputType;
-    value = box.value;
     if (isUrl(value)) {
       if (kind === 'insertFromPaste' || kind === 'insertFromDrop') save(value);
       return;
@@ -81,7 +83,7 @@
 <header>
   <div class="bar">
     <button class="logo" onclick={home}>KeepIt</button>
-    <input class="search" id="q" type="search" placeholder="Search or paste a link" aria-label="Search, or paste a link to save it" autocomplete="off" {value} oninput={input} onkeydown={keydown} />
+    <input class="search" id="q" type="search" placeholder="Search or paste a link" aria-label="Search, or paste a link to save it" autocomplete="off" bind:value oninput={input} onkeydown={keydown} />
     <button class="btn main" aria-label="New note" onclick={newNote}>+<span class="wide">&nbsp;New note</span></button>
     <button class="btn" aria-label="Settings" onclick={onsettings}><span class="wide">Settings</span><span class="nar" aria-hidden="true">⚙</span></button>
   </div>

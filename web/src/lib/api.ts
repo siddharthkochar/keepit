@@ -26,7 +26,7 @@ export interface Options {
 export async function request<T = any>(method: string, path: string, opts: Options = {}): Promise<T> {
   const headers: Record<string, string> = {};
   let body: BodyInit | undefined;
-  if (method !== 'GET') headers['X-Keepit'] = '1';
+  if (method !== 'GET') headers['X-KeepIt'] = '1';
   if (opts.raw) {
     headers['Content-Type'] = 'application/octet-stream';
     body = opts.raw;

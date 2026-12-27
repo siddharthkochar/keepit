@@ -7,7 +7,8 @@
 
   let { onopen }: { onopen: (c: Card) => void } = $props();
 
-  let width = $state(0);
+  // The width of the last visit, so the cards are there at once on the way back.
+  let width = $state(lastWidth);
   let narrow = $state(matchMedia('(max-width: 800px)').matches);
   let end = $state<HTMLElement>();
   let box = $state<HTMLElement>();
@@ -16,8 +17,9 @@
 
   // Remembered between visits to the grid, so cards are where they were.
   const columns = $derived.by(() => {
-    const placed = placement(cols.count, list.generation);
-    return width ? arrange(list.cards, cols, placed) : [];
+    if (!width) return [];
+    lastWidth = width;
+    return arrange(list.cards, cols, placement(cols.count, list.generation));
   });
 
   onMount(() => {
@@ -45,6 +47,7 @@
 </script>
 
 <script lang="ts" module>
+  let lastWidth = 0;
   let saved = { key: '', placed: new Map<string, number>() };
   function placement(count: number, generation: number) {
     const key = `${count}:${generation}`;

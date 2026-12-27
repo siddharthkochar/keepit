@@ -119,6 +119,8 @@ class Session {
   }
 
   #signedOut(notice: string) {
+    // Several requests may be refused at the same moment.
+    if (this.screen === 'login' && !this.user) return;
     const was = this.screen === 'app';
     this.#forget();
     this.screen = 'login';

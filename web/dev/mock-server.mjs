@@ -174,8 +174,8 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
           return 'stop';
         }
         set('text', 'done');
-        item.title = `Sample page saved from ${item.site}`;
-        item.text = 'The text of the page would appear here, ready to read offline and to edit.';
+        if (item.title === url.replace(/^https?:\/\//, '')) item.title = `Sample page saved from ${item.site}`;
+        item.text ||= 'The text of the page would appear here, ready to read offline and to edit.';
         set('images', 'running');
       },
       () => {

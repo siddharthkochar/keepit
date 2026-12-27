@@ -38,6 +38,7 @@ export class List {
   #searchTimer: ReturnType<typeof setTimeout> | undefined;
   #tagTimer: ReturnType<typeof setTimeout> | undefined;
   #pendingCount = 0;
+  #rearrange = false;
   #watch = new Set<string>(); // saved in this visit and still downloading
   onOpen: (id: string) => void = () => {};
 
@@ -105,6 +106,9 @@ export class List {
       const fresh = items.map((i) => toCard(i, keyOf.get(i.id) ?? i.id));
       const waiting = this.cards.filter((c) => c.pending && !fresh.some((f) => f.url === c.pending!.url));
       this.cards = [...waiting, ...fresh];
+      // The answer to a new search or filter is laid out from the start, so the best match comes first.
+      if (this.#rearrange) this.generation++;
+      this.#rearrange = false;
       this.next = page.next;
       this.total = page.total;
       this.shownQ = q;
@@ -176,6 +180,7 @@ export class List {
   #changeView() {
     this.generation++;
     this.scroll = 0;
+    this.#rearrange = true;
   }
 
   #matches(item: Item) {

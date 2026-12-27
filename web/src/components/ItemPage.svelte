@@ -19,6 +19,8 @@
   // The page is made again for every item (see App), so `id` does not change.
   // svelte-ignore state_referenced_locally
   const editor = editorFor(id, session.user!.id, (i) => list.apply(i));
+  // Kept as a plain value: an Undo pressed after leaving the page still needs it.
+  const itemId = editor.id;
   const item = $derived(editor.item);
   const media = $derived(editor.media);
   const waiting = $derived(uploads.forItem(editor.id));
@@ -53,17 +55,17 @@
 
   async function remove() {
     try {
-      await editor.after(() => del(`/items/${encodeURIComponent(id)}`));
+      await editor.after(() => del(`/items/${encodeURIComponent(itemId)}`));
     } catch (e) {
       toasts.show(`Not deleted. ${(e as Error).message}`);
       return;
     }
     const gone = editor.item;
-    list.remove(id);
+    list.remove(itemId);
     back();
     toasts.show('Moved to Trash', 'Undo', async () => {
       try {
-        await post(`/items/${encodeURIComponent(id)}/restore`);
+        await post(`/items/${encodeURIComponent(itemId)}/restore`);
         await editor.load();
         if (editor.item) list.put(editor.item);
         else if (gone) list.put({ ...gone, trashedAt: null });
@@ -76,7 +78,7 @@
 
   async function restore() {
     try {
-      await post(`/items/${encodeURIComponent(id)}/restore`);
+      await post(`/items/${encodeURIComponent(itemId)}/restore`);
       await editor.load();
     } catch (e) {
       toasts.show(`Could not restore it. ${(e as Error).message}`);
@@ -91,7 +93,7 @@
   }
 
   function add(files: FileList | File[] | null | undefined) {
-    if (files?.length && editor.item && !editor.item.trashedAt) uploads.add(id, [...files]);
+    if (files?.length && editor.item && !editor.item.trashedAt) uploads.add(itemId, [...files]);
   }
 
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
@@ -175,7 +177,7 @@
   {#if item.trashedAt}
     <div class="note">This item is in Trash. <button class="btn" onclick={restore}>Restore</button></div>
   {/if}
-  {#if session.again === id}
+  {#if session.again === itemId}
     <div class="note">You already saved this link. <button class="btn" disabled={fetching} onclick={() => fetchAgain()}>Fetch again</button></div>
   {/if}
   {#if failed.length}

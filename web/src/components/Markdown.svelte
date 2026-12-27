@@ -1,0 +1,52 @@
+<script lang="ts">
+  import { parse, type Node } from '../lib/markdown';
+
+  let { source, onedit }: { source: string; onedit: () => void } = $props();
+
+  const tags = { p: 'p', ul: 'ul', ol: 'ol', li: 'li', quote: 'blockquote', em: 'em', strong: 'strong', del: 'del', a: 'a', h: 'h2', code: 'code', pre: 'pre', br: 'br', hr: 'hr' } as const;
+
+  /** Builds elements one by one; text is only ever set as text. */
+  function draw(into: HTMLElement, nodes: Node[]) {
+    for (const node of nodes) {
+      if (node.t === 'text') {
+        into.append(node.v);
+        continue;
+      }
+      // The page title is level 1, so headings in the text start at level 2.
+      const el = document.createElement(node.t === 'h' ? `h${Math.min(4, node.level + 1)}` : tags[node.t]);
+      if (node.t === 'code') el.textContent = node.v;
+      else if (node.t === 'pre') el.appendChild(document.createElement('code')).textContent = node.v;
+      else if ('c' in node) draw(el, node.c);
+      if (node.t === 'a') {
+        el.setAttribute('href', node.href);
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
+      }
+      if (node.t === 'ol' && node.start !== 1) el.setAttribute('start', String(node.start));
+      into.append(el);
+    }
+  }
+
+  function markdown(value: string) {
+    return (node: HTMLElement) => {
+      node.textContent = '';
+      if (value.trim()) draw(node, parse(value));
+      else node.textContent = 'Write something...';
+    };
+  }
+
+  function click(e: MouseEvent) {
+    if ((e.target as HTMLElement).closest('a') || !window.getSelection()?.isCollapsed) return;
+    onedit();
+  }
+
+  function key(e: KeyboardEvent) {
+    if (e.key === 'Enter' && e.target === e.currentTarget) {
+      e.preventDefault();
+      onedit();
+    }
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div class={["md", { "empty-text": !source.trim() }]} role="group" tabindex="0" aria-label="Text. Press Enter to change it." {@attach markdown(source)} onclick={click} onkeydown={key}></div>

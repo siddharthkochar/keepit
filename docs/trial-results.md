@@ -21,7 +21,7 @@ yt-dlp 2026.12.12, gallery-dl 1.32.23, trafilatura.
 
 - Plain request: page without the post. JSON address: 403. Old site: login page. RSS feed: 404 or 429. gallery-dl: blocked or no files.
 - Browser-like request: 3 of 4 returned the post once. Minutes later 0 of 8 did; all returned a "challenge" page that checks for a
-  real browser. Keepit will not try to get around that check.
+  real browser. KeepIt will not try to get around that check.
 - Not tested: a login cookie.
 
 ## Search, 10,000 made-up items

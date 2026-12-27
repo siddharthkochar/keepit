@@ -1,11 +1,11 @@
-# Keepit HTTP API, version 1
+# KeepIt HTTP API, version 1
 
 The contract between the server, the web screens and the later mobile app. Change this file first, then the code.
 
 JSON unless stated. Times are RFC 3339 UTC. Base path `/api/v1`. Errors: HTTP status and
 `{"error":{"code":"stale_version","message":"plain words for the user"}}`.
 Login: cookie `keepit_session` (HttpOnly, SameSite=Lax, Secure on HTTPS) or `Authorization: Bearer <token>`.
-Cookie requests other than GET must send `X-Keepit: 1` (stops other sites from acting for the user).
+Cookie requests other than GET must send `X-KeepIt: 1` (stops other sites from acting for the user).
 
 ## Item
 
@@ -60,7 +60,7 @@ In lists, `text` is the first 300 characters. `version` rises on every change. `
 GET /tags -> `[{name,count}]`, most used first. PATCH /tags/{name} `{name}` renames, or merges if the new name exists.
 DELETE /tags/{name} removes it from all items.
 
-## Save to Keepit button
+## Save to KeepIt button
 
 `GET /clip` is a web page. The bookmark opens it and sends `postMessage({keepit:1,key,url,title,html})` after the page says
 `{keepit:"ready"}`. The page then calls POST /clip `{key,url,title,html}` -> item. Limit 20 MB. The key works for nothing else.

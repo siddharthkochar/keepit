@@ -110,3 +110,5 @@ export async function paste(page: Page, text: string) {
 
 export const card = (page: Page, text: string) => page.locator('.card', { hasText: text });
 export const toast = (page: Page) => page.locator('.toast');
+/** The tags without the type tag, which the real server adds to every note and the stand-in does not. */
+export const ownTags = (item: { tags: string[] }) => item.tags.filter((t) => t !== 'note');

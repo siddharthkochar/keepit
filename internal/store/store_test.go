@@ -301,3 +301,16 @@ func TestSafeNamesAndURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestUndoPutsMediaBack(t *testing.T) {
+	it := &Item{Media: []Media{{ID: "m1"}, {ID: "m2"}, {ID: "m3"}}}
+	it.RemoveMedia("m2", time.Now())
+	if !it.RestoreMedia("m2") || it.Media[1].ID != "m2" || len(it.Media) != 3 {
+		t.Fatal(it.Media)
+	}
+	it.RemoveMedia("m3", time.Now())
+	it.RemoveMedia("m1", time.Now())
+	if !it.RestoreMedia("m3") || it.Media[1].ID != "m3" {
+		t.Fatal("the place no longer exists: it goes last", it.Media)
+	}
+}

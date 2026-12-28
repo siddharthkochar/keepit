@@ -108,17 +108,19 @@ func (it *Item) RemoveMedia(id string, at time.Time) bool {
 	if i < 0 {
 		return false
 	}
-	it.State.Removed = append(it.State.Removed, Removed{Media: it.Media[i], At: at})
+	it.State.Removed = append(it.State.Removed, Removed{Media: it.Media[i], At: at, Position: i})
 	it.Media = slices.Delete(it.Media, i, i+1)
 	return true
 }
 
+// RestoreMedia puts a removed file back where it was.
 func (it *Item) RestoreMedia(id string) bool {
 	i := slices.IndexFunc(it.State.Removed, func(r Removed) bool { return r.ID == id && !r.Purged })
 	if i < 0 {
 		return false
 	}
-	it.Media = append(it.Media, it.State.Removed[i].Media)
+	r := it.State.Removed[i]
+	it.Media = slices.Insert(it.Media, min(max(r.Position, 0), len(it.Media)), r.Media)
 	it.State.Removed = slices.Delete(it.State.Removed, i, i+1)
 	return true
 }

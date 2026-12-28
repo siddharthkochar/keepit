@@ -1,4 +1,4 @@
-import { card, expect, signIn, test, unique } from './fixtures';
+import { card, expect, ownTags, signIn, test, unique } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const textView = (page: Page) => page.getByRole('group', { name: /^Text\./ });
@@ -128,9 +128,9 @@ test('tags: add with a suggestion, remove, and never lose one added elsewhere', 
   await expect(page.locator('.tag', { hasText: word })).toBeVisible();
   await input.fill('second, third');
   await input.press('Enter');
-  await expect.poll(async () => (await api.item(item.id)).tags).toEqual([word, 'second', 'third']);
+  await expect.poll(async () => ownTags(await api.item(item.id))).toEqual([word, 'second', 'third']);
   await page.getByRole('button', { name: 'Remove tag second' }).click();
-  await expect.poll(async () => (await api.item(item.id)).tags).toEqual([word, 'third']);
+  await expect.poll(async () => ownTags(await api.item(item.id))).toEqual([word, 'third']);
 });
 
 test('a new note starts empty with the cursor in the title', async ({ page, api }) => {

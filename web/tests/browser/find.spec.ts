@@ -1,4 +1,4 @@
-import { card, expect, signIn, test, toast, unique } from './fixtures';
+import { card, expect, ownTags, REAL, signIn, test, toast, unique } from './fixtures';
 
 test('search as you type, with the words marked, and filters', async ({ page, api }) => {
   const word = `zebra${unique()}`;
@@ -66,7 +66,7 @@ test('rename, merge and delete a tag', async ({ page, api }) => {
   await dialog.getByLabel(`New name for #${a}`).fill(c);
   await dialog.getByRole('button', { name: 'Rename' }).click();
   await expect(dialog.getByRole('button', { name: `#${c}` })).toBeVisible();
-  await expect.poll(async () => (await api.item(one.id)).tags).toEqual([c]);
+  await expect.poll(async () => ownTags(await api.item(one.id))).toEqual([c]);
 
   await dialog.getByRole('button', { name: `#${c}` }).click();
   await dialog.getByLabel(`New name for #${c}`).fill(b);
@@ -81,15 +81,15 @@ test('rename, merge and delete a tag', async ({ page, api }) => {
   await dialog.getByRole('button', { name: 'Yes, delete' }).click();
   await expect(dialog.getByRole('button', { name: `#${b}` })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(card(page, `Two ${id}`)).not.toContainText('#');
-  expect((await api.item(two.id)).tags).toEqual([]);
+  await expect(card(page, `Two ${id}`)).not.toContainText(`#${b}`);
+  expect(ownTags(await api.item(two.id))).toEqual([]);
 });
 
 test('cards show three tags and how many more', async ({ page, api }) => {
   const title = `Many tags ${unique()}`;
   await api.note(title, { tags: ['q1', 'q2', 'q3', 'q4', 'q5'] });
   await signIn(page);
-  await expect(card(page, title).locator('.meta i')).toHaveText(['#q1', '#q2', '#q3', '+2']);
+  await expect(card(page, title).locator('.meta i')).toHaveText(['#q1', '#q2', '#q3', REAL ? '+3' : '+2']);
   await card(page, title).click();
-  await expect(page.locator('.tag')).toHaveCount(5);
+  await expect(page.locator('.tag')).toHaveCount(REAL ? 6 : 5);
 });

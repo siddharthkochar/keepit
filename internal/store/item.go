@@ -38,8 +38,10 @@ type Media struct {
 
 type Removed struct {
 	Media
-	At     time.Time `json:"at"`
-	Purged bool      `json:"purged,omitempty"`
+	// Position is the place it had, for undo.
+	Position int       `json:"position,omitempty"`
+	At       time.Time `json:"at"`
+	Purged   bool      `json:"purged,omitempty"`
 }
 
 type Part struct {

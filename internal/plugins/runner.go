@@ -54,17 +54,18 @@ func Group(cmd *exec.Cmd) {
 	cmd.WaitDelay = 5 * time.Second
 }
 
+// limited does not embed the buffer: its ReadFrom would let io.Copy go around the limit.
 type limited struct {
-	bytes.Buffer
+	buffer bytes.Buffer
 	cancel context.CancelCauseFunc
 }
 
 func (l *limited) Write(p []byte) (int, error) {
-	if l.Len()+len(p) > maxOutput {
+	if l.buffer.Len()+len(p) > maxOutput {
 		l.cancel(errOutput)
 		return 0, errOutput
 	}
-	return l.Buffer.Write(p)
+	return l.buffer.Write(p)
 }
 
 // Run executes one plugin. It stops it, with all its children, when it runs too
@@ -111,7 +112,7 @@ func (r Runner) Run(parent context.Context, m Manifest, request Request, diskLim
 	if cause := context.Cause(ctx); cause != nil {
 		return result, cause
 	}
-	if jsonErr := json.Unmarshal(output.Bytes(), &result); jsonErr != nil {
+	if jsonErr := json.Unmarshal(output.buffer.Bytes(), &result); jsonErr != nil {
 		if err == nil {
 			err = jsonErr
 		}

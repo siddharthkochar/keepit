@@ -5,5 +5,7 @@
   "returns": ["text"],
   "command": ["keepit", "plugin", "ytdlp"],
   "html": false,
+  "alwaysVideo": true,
+  "videoOnFailure": true,
   "timeoutSeconds": 120
 }

@@ -5,5 +5,6 @@
   "returns": ["text"],
   "command": ["keepit", "plugin", "x"],
   "html": false,
+  "videoOnFailure": true,
   "timeoutSeconds": 120
 }

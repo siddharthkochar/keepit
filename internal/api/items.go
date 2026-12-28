@@ -1,0 +1,318 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"keepit/internal/accounts"
+	"keepit/internal/store"
+)
+
+const (
+	defaultPage = 60
+	maxPage     = 200
+)
+
+func (s *server) now() time.Time { return time.Now().UTC().Truncate(time.Second) }
+
+func (s *server) itemRoutes() {
+	s.route("GET", "/items", s.signed(s.list))
+	s.route("POST", "/items", s.signed(s.create))
+	s.route("GET", "/items/{id}", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+		return s.Store.Get(user, r.PathValue("id"))
+	})))
+	s.route("PATCH", "/items/{id}", s.signed(s.patch))
+	s.route("DELETE", "/items/{id}", s.signed(s.remove))
+	s.route("POST", "/items/{id}/restore", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+		defer s.tagsChanged(user)
+		return s.Store.Restore(user, r.PathValue("id"))
+	})))
+	s.route("POST", "/items/{id}/fetch", s.signed(s.fetch))
+	s.route("DELETE", "/items/{id}/media/{mid}", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+		return s.changeMedia(r, user, func(it *store.Item, id string) bool { return it.RemoveMedia(id, s.now()) })
+	})))
+	s.route("POST", "/items/{id}/media/{mid}/restore", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+		return s.changeMedia(r, user, (*store.Item).RestoreMedia)
+	})))
+	s.route("DELETE", "/trash", s.signed(func(w http.ResponseWriter, _ *http.Request, user accounts.User) error {
+		if err := s.Store.EmptyTrash(user.ID); err != nil {
+			return err
+		}
+		return reply(w, http.StatusOK, nil)
+	}))
+	s.route("POST", "/share", s.share)
+	s.mux.HandleFunc("POST /share", s.share)
+
+	s.route("GET", "/tags", s.signed(func(w http.ResponseWriter, _ *http.Request, user accounts.User) error {
+		tags, err := s.Store.Tags(user.ID)
+		if err != nil {
+			return err
+		}
+		return reply(w, http.StatusOK, tags)
+	}))
+	// {name...} so that any tag name can be addressed
+	s.route("PATCH", "/tags/{name...}", s.signed(s.renameTag))
+	s.route("DELETE", "/tags/{name...}", s.signed(func(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+		defer s.tagsChanged(user.ID)
+		if err := s.Store.RenameTag(user.ID, r.PathValue("name"), ""); err != nil {
+			return err
+		}
+		return reply(w, http.StatusOK, nil)
+	}))
+}
+
+func (s *server) tagsChanged(user string) { s.Events.Publish(user, "tags", struct{}{}) }
+
+// withItem answers with one item.
+func (s *server) withItem(do func(r *http.Request, user string) (*store.Item, error)) handler {
+	return func(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+		it, err := do(r, user.ID)
+		if err != nil {
+			return err
+		}
+		return reply(w, http.StatusOK, s.Jobs.View(it))
+	}
+}
+
+var errNoMedia = apiError{http.StatusNotFound, "not_found", "That file is not there any more."}
+
+func (s *server) changeMedia(r *http.Request, user string, change func(*store.Item, string) bool) (*store.Item, error) {
+	return s.Store.Update(user, r.PathValue("id"), func(it *store.Item) error {
+		if !change(it, r.PathValue("mid")) {
+			return errNoMedia
+		}
+		return nil
+	})
+}
+
+type page struct {
+	Items []store.View `json:"items"`
+	Next  *string      `json:"next"`
+	Total int          `json:"total"`
+}
+
+func (s *server) list(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+	query := r.URL.Query()
+	filter := store.Filter{Kind: query.Get("kind"), Tag: query.Get("tag"), Trash: query.Get("trash") == "1"}
+	limit, err := strconv.Atoi(query.Get("limit"))
+	if err != nil || limit <= 0 {
+		limit = defaultPage
+	}
+	limit = min(limit, maxPage)
+	offset, err := strconv.Atoi(query.Get("cursor"))
+	if err != nil || offset < 0 {
+		offset = 0
+	}
+	var result page
+	if q := strings.TrimSpace(query.Get("q")); q != "" {
+		result.Items, result.Total, err = s.searchPage(r.Context(), user.ID, q, filter, offset, limit)
+	} else {
+		result.Items, result.Total, err = s.Store.List(user.ID, filter, offset, limit)
+	}
+	if errors.Is(err, context.Canceled) {
+		return nil // the user typed on; nobody waits for this answer
+	}
+	if err != nil {
+		return err
+	}
+	for i := range result.Items {
+		s.Jobs.Decorate(&result.Items[i])
+	}
+	if end := offset + len(result.Items); end < result.Total && len(result.Items) > 0 {
+		next := strconv.Itoa(end)
+		result.Next = &next
+	}
+	return reply(w, http.StatusOK, result)
+}
+
+func (s *server) searchPage(ctx context.Context, user, q string, filter store.Filter, offset, limit int) ([]store.View, int, error) {
+	hits, err := s.Search.Search(ctx, user, q)
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := make([]string, len(hits))
+	matches := make(map[string]store.Match, len(hits))
+	for i, hit := range hits {
+		ids[i] = hit.ID
+		matches[hit.ID] = store.Match{Field: hit.Field, Line: hit.Line}
+	}
+	views, total, err := s.Store.Pick(user, filter, ids, offset, limit)
+	for i := range views {
+		match := matches[views[i].ID]
+		views[i].Match = &match
+	}
+	return views, total, err
+}
+
+func (s *server) create(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+	var body struct {
+		URL   string   `json:"url"`
+		Title string   `json:"title"`
+		Text  string   `json:"text"`
+		Tags  []string `json:"tags"`
+	}
+	if err := read(w, r, &body, maxBody); err != nil {
+		return err
+	}
+	var it *store.Item
+	var existing bool
+	var err error
+	if body.URL != "" {
+		it, existing, err = s.Jobs.SaveURL(user.ID, body.URL)
+	} else {
+		it, err = s.Jobs.SaveNote(user.ID, body.Title, body.Text, body.Tags)
+		if err == nil {
+			it, err = s.Store.Get(user.ID, it.ID)
+		}
+		s.tagsChanged(user.ID)
+	}
+	if err != nil {
+		return err
+	}
+	return s.saved(w, it, existing)
+}
+
+func (s *server) saved(w http.ResponseWriter, it *store.Item, existing bool) error {
+	view := s.Jobs.View(it)
+	view.Existing = existing
+	if existing {
+		return reply(w, http.StatusOK, view)
+	}
+	return reply(w, http.StatusCreated, view)
+}
+
+func (s *server) patch(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+	var body struct {
+		Version    int       `json:"version"`
+		Title      *string   `json:"title"`
+		Text       *string   `json:"text"`
+		Tags       *[]string `json:"tags"`
+		MediaOrder []string  `json:"mediaOrder"`
+	}
+	if err := read(w, r, &body, 8<<20); err != nil {
+		return err
+	}
+	it, err := s.Store.Update(user.ID, r.PathValue("id"), func(it *store.Item) error {
+		if it.State.Version != body.Version {
+			return store.ErrStale
+		}
+		if body.Title != nil {
+			it.EditTitle(*body.Title)
+		}
+		if body.Text != nil {
+			it.EditText(*body.Text)
+		}
+		if body.Tags != nil {
+			it.EditTags(*body.Tags)
+		}
+		if body.MediaOrder != nil {
+			it.Reorder(body.MediaOrder)
+		}
+		return nil
+	})
+	if errors.Is(err, store.ErrStale) {
+		fail(w, err, map[string]any{"current": s.Jobs.View(it)})
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if body.Tags != nil {
+		s.tagsChanged(user.ID)
+	}
+	return reply(w, http.StatusOK, s.Jobs.View(it))
+}
+
+func (s *server) remove(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+	id := r.PathValue("id")
+	if r.URL.Query().Get("forever") == "1" {
+		if err := s.Store.DeleteForever(user.ID, id); err != nil {
+			return err
+		}
+		return reply(w, http.StatusOK, nil)
+	}
+	it, err := s.Store.Trash(user.ID, id)
+	if err != nil {
+		return err
+	}
+	s.tagsChanged(user.ID)
+	return reply(w, http.StatusOK, s.Jobs.View(it))
+}
+
+func (s *server) fetch(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+	var body struct {
+		Parts []string `json:"parts"`
+	}
+	if r.ContentLength != 0 {
+		if err := read(w, r, &body, maxBody); err != nil {
+			return err
+		}
+	}
+	it, err := s.Jobs.Fetch(user.ID, r.PathValue("id"), body.Parts)
+	if err != nil {
+		return err
+	}
+	return reply(w, http.StatusOK, s.Jobs.View(it))
+}
+
+func (s *server) renameTag(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+	var body struct{ Name string }
+	if err := read(w, r, &body, maxBody); err != nil {
+		return err
+	}
+	if store.NormalTag(body.Name) == "" {
+		return store.ErrBadTag
+	}
+	defer s.tagsChanged(user.ID)
+	if err := s.Store.RenameTag(user.ID, r.PathValue("name"), body.Name); err != nil {
+		return err
+	}
+	return reply(w, http.StatusOK, nil)
+}
+
+var sharedAddress = regexp.MustCompile(`https?://[^\s"<>]+`)
+
+// share receives the phone's share menu, which posts a plain form and cannot add
+// headers. Browsers say where a request came from; only our own app is accepted.
+func (s *server) share(w http.ResponseWriter, r *http.Request) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "none" && site != "same-origin" {
+		fail(w, errHeader, nil)
+		return
+	}
+	user, _, err := s.user(r)
+	if errors.Is(err, errSignIn) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		fail(w, err, nil)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if err := r.ParseMultipartForm(maxBody); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		fail(w, errBadInput, nil)
+		return
+	}
+	title, text := r.PostFormValue("title"), r.PostFormValue("text")
+	// Android often puts the address into the text
+	address := strings.TrimSpace(r.PostFormValue("url"))
+	if address == "" {
+		address = sharedAddress.FindString(text + " " + title)
+	}
+	var it *store.Item
+	if address != "" {
+		it, _, err = s.Jobs.SaveURL(user.ID, address)
+	} else {
+		it, err = s.Jobs.SaveNote(user.ID, title, text, nil)
+	}
+	if err != nil {
+		fail(w, err, nil)
+		return
+	}
+	http.Redirect(w, r, "/#/item/"+it.ID, http.StatusSeeOther)
+}

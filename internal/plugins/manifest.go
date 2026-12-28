@@ -22,6 +22,10 @@ type Manifest struct {
 	Command        []string `json:"command"`
 	HTML           bool     `json:"html"` // the server fetches the page and passes it in htmlFile
 	TimeoutSeconds int      `json:"timeoutSeconds"`
+	// AlwaysVideo: every page of these sites has a video.
+	AlwaysVideo bool `json:"alwaysVideo"`
+	// VideoOnFailure: try for a video even when the page could not be read.
+	VideoOnFailure bool `json:"videoOnFailure"`
 	dir            string
 }
 

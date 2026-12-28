@@ -1,6 +1,6 @@
 // Package plugins runs the programs that read pages and download media. A
 // plugin gets a Request as JSON on standard input, writes files into OutDir and
-// prints a Result as JSON. See docs/server-notes.md.
+// prints a Result as JSON.
 package plugins
 
 // Request is what a plugin is asked to do.

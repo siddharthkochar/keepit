@@ -68,3 +68,17 @@ Running it again skips what is already there.
 - Back up both folders. The items folder alone is enough to get every item back: each one is a folder with a readable `item.md`.
 - KeepIt does not start when the items drive is missing, so it never fills the system disk by mistake.
 - To rebuild the index, stop KeepIt, delete `index.db` and the `search` folder from the settings folder, and start it again.
+
+## Measured on a Raspberry Pi 4 (2026-12-28, home network)
+
+| What | Target | Measured |
+|---|---|---|
+| Server answers when a link is saved, asked on the Pi itself | card under 0.3 s | 0.026 s |
+| Main screen, repeat visit, 31 items | under 1 s | 0.075 s, slowest 0.105 s |
+| Search with 10,000 made-up items | under 0.2 s | 0.173 s, **slowest 0.35 s** |
+| Video starts (8 MB and 28 MB files) | under 2 s | 0.08 and 0.14 s, slowest 0.67 s |
+| Memory of the container when idle | under 100 MB | 5 to 37 MB |
+| Peak memory during four downloads | limit 600 MB | 157 MB |
+
+Except for memory, the first number is the middle value of several tries. Screen and video times come from Chrome on a laptop.
+Rebuilding the index of 10,000 items took 134 s. Not measured: the time through a public address, and from a phone.

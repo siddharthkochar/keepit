@@ -41,13 +41,15 @@ type App struct {
 	Store   *store.Store
 	Tools   *plugins.Tools
 
-	db      *sql.DB
-	proxy   *guard.Proxy
-	events  *events.Hub
-	uploads *uploads.Uploads
-	search  *search.Index
-	stop    context.CancelFunc
-	ctx     context.Context
+	db       *sql.DB
+	accounts *accounts.Accounts
+	plugins  plugins.Set
+	proxy    *guard.Proxy
+	events   *events.Hub
+	uploads  *uploads.Uploads
+	search   *search.Index
+	stop     context.CancelFunc
+	ctx      context.Context
 }
 
 func New(c Config) (*App, error) {
@@ -90,6 +92,7 @@ func New(c Config) (*App, error) {
 	for _, problem := range problems {
 		log.Println(problem)
 	}
+	a.accounts, a.plugins = users, set
 	a.events = events.NewHub()
 	a.uploads, err = uploads.New(a.db, a.Store, func(user string) (int64, error) {
 		u, err := users.User(user)

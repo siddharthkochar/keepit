@@ -14,6 +14,9 @@
 // yt-dlp, gallery-dl, ffmpeg, ffprobe, rg, fd, fzf and a python3 with
 // trafilatura must be on the PATH.
 //
+// "keepit import-karakeep <copy of db.db> <assets folder> <user>" copies the
+// bookmarks of a Karakeep installation; stop the server first.
+//
 // "keepit plugin <name>" runs one of the built-in plugins; the server starts
 // those itself.
 package main
@@ -47,9 +50,43 @@ func main() {
 	if len(os.Args) == 3 && os.Args[1] == "plugin" {
 		os.Exit(builtin.Run(os.Args[2], os.Stdin, os.Stdout, os.Stderr))
 	}
+	if len(os.Args) == 5 && os.Args[1] == "import-karakeep" {
+		if err := importKarakeep(os.Args[2], os.Args[3], os.Args[4]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := serve(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func open() (*app.App, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return app.New(app.Config{
+		Data:      setting("KEEPIT_DATA", "data"),
+		Config:    setting("KEEPIT_CONFIG", "config"),
+		PublicURL: os.Getenv("KEEPIT_PUBLIC_URL"),
+		Version:   version,
+		Self:      self,
+	})
+}
+
+func importKarakeep(database, assets, user string) error {
+	a, err := open()
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	if err := a.Start(); err != nil {
+		return err
+	}
+	done, err := a.ImportKarakeep(context.Background(), database, assets, user)
+	log.Printf("%d items and %d files copied, %d items were there already", done.Items, done.Files, done.Skipped)
+	return err
 }
 
 func serve() error {
@@ -57,22 +94,12 @@ func serve() error {
 	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(50)
 	}
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
 	for _, tool := range []string{"yt-dlp", "gallery-dl", "ffmpeg", "ffprobe", "rg", "fzf", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			log.Printf("warning: %s is not installed; some things will not work", tool)
 		}
 	}
-	a, err := app.New(app.Config{
-		Data:      setting("KEEPIT_DATA", "data"),
-		Config:    setting("KEEPIT_CONFIG", "config"),
-		PublicURL: os.Getenv("KEEPIT_PUBLIC_URL"),
-		Version:   version,
-		Self:      self,
-	})
+	a, err := open()
 	if err != nil {
 		return err
 	}

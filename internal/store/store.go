@@ -99,17 +99,21 @@ func (s *Store) lock(id string) func() {
 	return m.Unlock
 }
 
-// Create saves a new item; ID, times and the folder are filled in.
+// Create saves a new item; ID, times and the folder are filled in. An import
+// may set Created itself.
 func (s *Store) Create(it *Item) error {
 	if err := s.Check(); err != nil {
 		return err
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	it.ID = NewID()
-	it.Created, it.Updated = now, now
+	it.Updated = now
+	if it.Created.IsZero() {
+		it.Created = now
+	}
 	it.Title, it.Text, it.Tags = cleanTitle(it.Title), cleanText(it.Text), normalTags(it.Tags)
 	it.State.Version = 1
-	it.dir = filepath.Join(s.UserDir(it.User), "items", now.Format("2006"), now.Format("01"), it.ID)
+	it.dir = filepath.Join(s.UserDir(it.User), "items", it.Created.UTC().Format("2006"), it.Created.UTC().Format("01"), it.ID)
 	if err := os.MkdirAll(filepath.Join(it.dir, "media"), 0o700); err != nil {
 		return err
 	}

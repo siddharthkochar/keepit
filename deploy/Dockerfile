@@ -1,7 +1,7 @@
 # Build on a PC, for a Pi too:
 #   (cd web && npm ci && npm run build)
 #   CGO_ENABLED=0 GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/arm64/keepit ./cmd/keepit
-#   podman build --platform linux/arm64 -f deploy/Dockerfile -t keepit:arm64 .
+#   podman build --format docker --platform linux/arm64 -f deploy/Dockerfile -t keepit:arm64 .
 FROM docker.io/library/python:3.13-slim
 ARG TARGETARCH
 RUN apt-get update \

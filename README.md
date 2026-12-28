@@ -14,7 +14,7 @@ Save a link and keep your own copy: title, text, pictures and video, tagged and 
    ```sh
    scripts/build.sh arm64          # or amd64 for a PC
    mkdir -p dist/arm64 && mv keepit dist/arm64/
-   podman build --platform linux/arm64 -f deploy/Dockerfile -t keepit:latest .
+   podman build --format docker --platform linux/arm64 -f deploy/Dockerfile -t keepit:latest .
    podman save keepit:latest | ssh user@server docker load
    ```
 
@@ -30,7 +30,7 @@ Save a link and keep your own copy: title, text, pictures and video, tagged and 
 3. Copy `deploy/docker-compose.yml` into `~/keepit` and write `~/keepit/.env`:
 
    ```sh
-   KEEPIT_IMAGE=keepit:latest
+   KEEPIT_IMAGE=localhost/keepit:latest
    KEEPIT_PORT=8080
    KEEPIT_DATA_DIR=/path/to/drive/keepit
    KEEPIT_CONFIG_DIR=/home/user/keepit/config

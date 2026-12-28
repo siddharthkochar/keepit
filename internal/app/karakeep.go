@@ -44,7 +44,8 @@ func karakeepOrder(kind string) int {
 
 // ImportKarakeep copies every bookmark of a Karakeep database into a user's
 // items. database is a copy of Karakeep's db.db and assets its assets folder;
-// both are only read. Items that were imported before are skipped.
+// both are only read. An address that is there already only gets the files and
+// tags it lacks, so the import can be run again.
 func (a *App) ImportKarakeep(ctx context.Context, database, assets, userName string) (Imported, error) {
 	var done Imported
 	all, err := a.accounts.Users()
@@ -65,11 +66,16 @@ func (a *App) ImportKarakeep(ctx context.Context, database, assets, userName str
 		return done, err
 	}
 	for _, from := range list {
-		known, err := a.known(user, from, notes)
+		known, id, err := a.known(user, from, notes)
 		if err != nil {
 			return done, err
 		}
 		if known {
+			files, err := a.addMissing(ctx, user, id, assets, from)
+			if err != nil {
+				return done, fmt.Errorf("bookmark %s: %w", from.id, err)
+			}
+			done.Files += files
 			done.Skipped++
 			continue
 		}
@@ -106,16 +112,16 @@ func (a *App) noteTimes(user string) (map[noteKey]bool, error) {
 	return notes, nil
 }
 
-func (a *App) known(user string, from karakeepItem, notes map[noteKey]bool) (bool, error) {
+func (a *App) known(user string, from karakeepItem, notes map[noteKey]bool) (bool, string, error) {
 	if from.url == "" {
-		return notes[noteKey{from.created, strings.TrimSpace(from.body())}], nil
+		return notes[noteKey{from.created, strings.TrimSpace(from.body())}], "", nil
 	}
 	u, err := store.ParseURL(from.url)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	id, err := a.Store.FindURL(user, store.URLKey(u))
-	return id != "", err
+	return id != "", id, err
 }
 
 // body is the text of a bookmark, with the user's own note first.
@@ -145,23 +151,13 @@ func (a *App) importOne(ctx context.Context, user, assets string, from karakeepI
 	if from.note != "" {
 		it.State.Edited = map[string]bool{"text": true}
 	}
-	var ready []media.Prepared
+	ready, err := prepareFiles(ctx, assets, work, from.files)
+	if err != nil {
+		return 0, err
+	}
 	found := map[string]bool{}
-	for i, f := range from.files {
-		order := karakeepOrder(f.kind)
-		if order < 0 {
-			continue // the text of the page, already used above
-		}
-		target := filepath.Join(work, fmt.Sprintf("file-%d", i))
-		if err := copyFile(filepath.Join(assets, f.user, f.id, "asset.bin"), target); err != nil {
-			return 0, err
-		}
-		p, err := media.Prepare(ctx, target, cmp.Or(f.name, karakeepFiles[order].name), "karakeep:"+f.id)
-		if err != nil {
-			return 0, err
-		}
+	for _, p := range ready {
 		found[p.Type] = true
-		ready = append(ready, p)
 	}
 	state := func(have bool) string {
 		if have {
@@ -188,6 +184,63 @@ func (a *App) importOne(ctx context.Context, user, assets string, from karakeepI
 		return nil
 	})
 	return len(ready), err
+}
+
+// prepareFiles copies the attached files into work and examines them.
+func prepareFiles(ctx context.Context, assets, work string, files []karakeepFile) ([]media.Prepared, error) {
+	var ready []media.Prepared
+	for i, f := range files {
+		order := karakeepOrder(f.kind)
+		if order < 0 {
+			continue // the text of the page, which pageText uses
+		}
+		target := filepath.Join(work, fmt.Sprintf("file-%d", i))
+		if err := copyFile(filepath.Join(assets, f.user, f.id, "asset.bin"), target); err != nil {
+			return nil, err
+		}
+		p, err := media.Prepare(ctx, target, cmp.Or(f.name, karakeepFiles[order].name), "karakeep:"+f.id)
+		if err != nil {
+			return nil, err
+		}
+		ready = append(ready, p)
+	}
+	return ready, nil
+}
+
+// addMissing completes an item that exists: Karakeep can hold one page under two addresses.
+func (a *App) addMissing(ctx context.Context, user, id, assets string, from karakeepItem) (int, error) {
+	if id == "" {
+		return 0, nil
+	}
+	it, err := a.Store.Get(user, id)
+	if err != nil {
+		return 0, err
+	}
+	files := slices.DeleteFunc(slices.Clone(from.files), func(f karakeepFile) bool { return it.Has("karakeep:"+f.id, "") })
+	work, err := a.Store.TempDir(user)
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(work)
+	ready, err := prepareFiles(ctx, assets, work, files)
+	if err != nil {
+		return 0, err
+	}
+	added := 0
+	_, err = a.Store.Update(user, id, func(it *store.Item) error {
+		it.AddTags(from.tags)
+		for _, p := range ready {
+			if it.Has(p.Key, p.Hash) {
+				continue
+			}
+			if err := p.MoveInto(it); err != nil {
+				return err
+			}
+			added++
+		}
+		return nil
+	})
+	return added, err
 }
 
 // pageText turns the page that Karakeep kept into text, using the "page" plugin.

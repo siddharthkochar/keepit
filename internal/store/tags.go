@@ -1,16 +1,14 @@
 package store
 
-import (
-	"errors"
-	"slices"
-)
+import "errors"
 
 var ErrBadTag = errors.New("That is not a usable tag name.")
 
 // RenameTag renames a tag on all of a user's items, merging with an existing
 // name. An empty new name deletes the tag. The old name counts as removed, so
-// automatic tagging does not bring it back.
-func (s *Store) RenameTag(user, old, new string) error {
+// automatic tagging does not bring it back. free says that the new name is not in
+// use, which decides what sharing answers move along (see replaceTag).
+func (s *Store) RenameTag(user, old, new string, free bool) error {
 	old = NormalTag(old)
 	target := NormalTag(new)
 	if old == "" || (new != "" && target == "") {
@@ -28,11 +26,7 @@ func (s *Store) RenameTag(user, old, new string) error {
 	}
 	for _, ref := range refs {
 		_, err := s.Update(ref.User, ref.ID, func(it *Item) error {
-			tags := slices.DeleteFunc(slices.Clone(it.Tags), func(t string) bool { return t == old })
-			if target != "" {
-				tags = append(tags, target)
-			}
-			it.EditTags(tags)
+			it.replaceTag(old, target, free)
 			return nil
 		})
 		if err != nil && !errors.Is(err, ErrNotFound) {
@@ -40,4 +34,11 @@ func (s *Store) RenameTag(user, old, new string) error {
 		}
 	}
 	return nil
+}
+
+// HasTag counts items in Trash and hidden ones too.
+func (s *Store) HasTag(user, tag string) (bool, error) {
+	var n int
+	err := s.db.QueryRow("SELECT count(*) FROM item_tags WHERE user = ? AND tag = ?", user, tag).Scan(&n)
+	return n > 0, err
 }

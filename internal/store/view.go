@@ -20,10 +20,13 @@ type View struct {
 	Jobs         []JobView   `json:"jobs"`
 	NeedsBrowser bool        `json:"needsBrowser"`
 	// Private is the item's own mark; Hidden is also true because of a private tag.
-	Private  bool   `json:"private,omitempty"`
-	Hidden   bool   `json:"hidden,omitempty"`
-	Existing bool   `json:"existing,omitempty"`
-	Match    *Match `json:"match,omitempty"`
+	Private bool `json:"private,omitempty"`
+	Hidden  bool `json:"hidden,omitempty"`
+	// SharedWith and Ask are worked out when the owner reads; they are not stored.
+	SharedWith []string `json:"sharedWith,omitempty"`
+	Ask        []Ask    `json:"ask,omitempty"`
+	Existing   bool     `json:"existing,omitempty"`
+	Match      *Match   `json:"match,omitempty"`
 }
 
 type MediaView struct {
@@ -44,6 +47,12 @@ type JobView struct {
 	State    string  `json:"state"`
 	Message  string  `json:"message"`
 	Progress float64 `json:"progress"`
+}
+
+// Ask is a shared tag that waits for the owner's Yes or No on this item.
+type Ask struct {
+	Tag    string   `json:"tag"`
+	People []string `json:"people"`
 }
 
 type Match struct {

@@ -30,6 +30,8 @@ type Store struct {
 	OnDelete func(user, id string)
 	// PrivateTags lists the tags that hide their items.
 	PrivateTags func(user string) []string
+	// Grants lists what others share with this person.
+	Grants func(person string) []Grant
 }
 
 // Open opens the data folder and its index. With fresh (a new installation) the
@@ -37,7 +39,7 @@ type Store struct {
 // so that an unplugged drive is never mistaken for an empty library.
 func Open(data, config string, fresh bool) (*Store, error) {
 	s := &Store{data: data, OnSave: func(*Item, bool) {}, OnDelete: func(string, string) {},
-		PrivateTags: func(string) []string { return nil }}
+		PrivateTags: func(string) []string { return nil }, Grants: func(string) []Grant { return nil }}
 	if err := s.Check(); err != nil {
 		if !fresh {
 			return nil, fmt.Errorf("%w The file %s is missing in %s", err, marker, data)

@@ -61,6 +61,7 @@ func (m *Manager) SaveURL(user, address string) (*store.Item, bool, error) {
 func (m *Manager) SaveNote(user, title, text string, tags []string) (*store.Item, error) {
 	it := &store.Item{User: user, Title: title, Text: text, Tags: tags}
 	it.SetPart(Tags, store.Waiting, "")
+	it.OwnAll()
 	if title != "" {
 		it.State.Edited = map[string]bool{"title": true}
 	}

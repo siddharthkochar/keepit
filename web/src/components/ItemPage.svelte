@@ -9,10 +9,12 @@
   import { privacy } from '../lib/private.svelte';
   import { go, session } from '../lib/session.svelte';
   import { Sharing } from '../lib/share.svelte';
+  import { names } from '../lib/shared.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import { menu, type Entry } from '../lib/ui.svelte';
+  import { menu, shareBox, type Entry } from '../lib/ui.svelte';
   import { uploads } from '../lib/uploads.svelte';
   import { webLink } from '../lib/url';
+  import AskBox from './AskBox.svelte';
   import Icon from './Icon.svelte';
   import Markdown from './Markdown.svelte';
   import MediaStage from './MediaStage.svelte';
@@ -128,6 +130,7 @@
       if (current) out.push({ label: 'Download', icon: 'download', href: `${current.url}?download=1`, download: current.name });
       if (original) out.push({ label: 'Fetch again', icon: 'refresh', disabled: fetching, run: () => void fetchAgain() });
       const hidden = !!item?.hidden;
+      if (item && !hidden) out.push({ label: 'Share with...', icon: 'people', run: () => (shareBox.target = { id: itemId, title: cardTitle(item) }) });
       out.push({ label: hidden ? 'Make visible' : 'Make private', icon: hidden ? 'unlock' : 'lock', run: () => void mark(!hidden) });
       out.push({ label: 'Delete', icon: 'trash', danger: true, run: () => void remove() });
       return out;
@@ -276,6 +279,7 @@
         <div class="info">
           <span>{where}</span>
           {#if date(item.created)}<span>{date(item.created)}</span>{/if}
+          {#if item.sharedWith?.length}<span class="with"><Icon name="people" />Shared with {names(item.sharedWith)}</span>{/if}
           <span class={['saved', { on: editor.status !== 'idle' || editor.dirty, bad: editor.status === 'failed' }]} role="status">
             {#if editor.status === 'saving'}Saving...
             {:else if editor.status === 'failed'}Not saved. {editor.error}
@@ -284,6 +288,7 @@
             {:else if editor.status === 'saved'}Saved{/if}
           </span>
         </div>
+        {#each item.ask ?? [] as ask (ask.tag)}<AskBox id={itemId} {ask} tag />{/each}
         {#if running.length}
           <div class="still">
             Still saving: {running.map((j) => partNames[j.part] + (j.state === 'running' && j.progress ? ` ${Math.round(j.progress * 100)}%` : '')).join(', ')}

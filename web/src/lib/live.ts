@@ -8,6 +8,8 @@ export type LiveEvent =
   | { type: 'tags' }
   /** The private screen was opened or locked, or a tag became private or visible. */
   | { type: 'private' }
+  /** Something that another person shares with me may have changed. */
+  | { type: 'shared' }
   | { type: 'reconnected' };
 
 const listeners = new Set<(e: LiveEvent) => void>();
@@ -22,6 +24,7 @@ export function emit(e: LiveEvent) {
 
 let source: EventSource | null = null;
 let again: ReturnType<typeof setTimeout> | undefined;
+let soon: ReturnType<typeof setTimeout> | undefined;
 let lost = false;
 
 export function connect() {
@@ -32,6 +35,13 @@ export function connect() {
   source.addEventListener('removed', (e) => emit({ type: 'removed', id: data(e).id }));
   source.addEventListener('tags', () => emit({ type: 'tags' }));
   source.addEventListener('private', () => emit({ type: 'private' }));
+  // Downloads save often: at most one a second.
+  source.addEventListener('shared', () => {
+    soon ??= setTimeout(() => {
+      soon = undefined;
+      emit({ type: 'shared' });
+    }, 1000);
+  });
   source.onopen = () => {
     if (lost) emit({ type: 'reconnected' });
     lost = false;
@@ -45,6 +55,8 @@ export function connect() {
 
 export function disconnect() {
   clearTimeout(again);
+  clearTimeout(soon);
+  soon = undefined;
   source?.close();
   source = null;
 }

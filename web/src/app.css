@@ -447,3 +447,43 @@ h1 .field { min-height: 44px; }
 .private-bar .input { flex: 1; min-width: 0; }
 .private-bar .btn { flex: none; }
 .private-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+
+/* ---- sharing ---- */
+.with { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.with .icon { width: 16px; height: 16px; }
+.card .with { position: relative; z-index: 2; color: var(--soft); }
+/* The icon stays beside the site name, not out by the menu button. */
+.foot:has(.with) .site { flex: 0 1 auto; }
+.foot:has(.with) .more { margin-left: auto; }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; line-height: 20px; }
+.ask > span { flex: 1 1 100%; overflow-wrap: anywhere; }
+.ask small { margin-left: 4px; color: var(--soft); }
+.card .ask { position: relative; z-index: 2; }
+.card .ask .btn { flex: 1 1 auto; padding: 0 12px; }
+a.open { display: block; }
+.pick { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.pick input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--acc); }
+.pick span { min-width: 0; overflow-wrap: anywhere; }
+.pick small { color: var(--soft); }
+.subject { overflow-wrap: anywhere; }
+.box h3 { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.titles { flex: none; max-height: 160px; margin: 0; padding: 0 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; list-style: none; font-size: 14px; }
+.titles li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.titles li:first-child { border-top: 0; }
+.titles li:has(.pick) { padding: 0; }
+.tabs, .from { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+.tabs .chip, .from .chip { min-height: 44px; }
+.chip[aria-selected='true'] { background: var(--acc-bg); color: var(--acc); font-weight: 600; }
+.group-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.group-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.shares { margin: 0; list-style: none; }
+.shares li { padding: 12px 0; border-top: 1px solid var(--line); }
+.shares li:first-child { border-top: 0; }
+.shares .share-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.shares li > small { display: block; color: var(--soft); }
+.column-page.by-me { margin: 0; }
+.share-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.share-row span { min-width: 0; overflow-wrap: anywhere; }
+.md.read { cursor: auto; }
+.md.read:hover { background: none; }
+.strip.read .th > button { cursor: pointer; }

@@ -178,6 +178,10 @@
       </div>
       <!-- The sidebar has this on a wide screen. -->
       <div class="row only-narrow">
+        <div>Shared<small>With me and by me</small></div>
+        <a class="btn" href="#/shared">Open</a>
+      </div>
+      <div class="row only-narrow">
         <div>Trash<small>Kept for 30 days</small></div>
         <a class="btn" href="#/trash">Open</a>
       </div>

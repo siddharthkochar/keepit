@@ -174,6 +174,9 @@ func (s *server) changeUser(w http.ResponseWriter, r *http.Request, admin accoun
 	if u.Disabled {
 		s.Events.Drop(u.ID)
 	}
+	if body.Disabled != nil {
+		s.sharesChanged(u.ID, nil)
+	}
 	out, err := s.person(u)
 	if err != nil {
 		return err

@@ -61,7 +61,11 @@ type State struct {
 	Parts        map[string]Part `json:"parts,omitempty"`
 	NeedsBrowser bool            `json:"needsBrowser,omitempty"`
 	Private      bool            `json:"private,omitempty"`
-	Written      Written         `json:"written"`
+	// OwnTags are the tags the user put on this item, NotShared the ones they
+	// said "No" to sharing. A shared tag in neither list waits for an answer.
+	OwnTags   []string `json:"ownTags,omitempty"`
+	NotShared []string `json:"notShared,omitempty"`
+	Written   Written  `json:"written"`
 }
 
 // Written remembers what the program last put into item.md, so that edits made

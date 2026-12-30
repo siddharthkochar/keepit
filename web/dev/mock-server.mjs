@@ -65,8 +65,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       items: [],
       uploads: new Map(),
       tokens: [],
-      pin: '',
-      privateTags: [],
+      shares: [],
       unlocked: new Set(),
       timers: new Set(),
       stepMs: options.stepMs ?? stepMs,
@@ -87,7 +86,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
   }
 
   function addUser(name, password, admin) {
-    const user = { id: id('u'), name, password, admin, storageLimit: 0, disabled: false, saveKey: randomBytes(12).toString('hex') };
+    const user = { id: id('u'), name, password, admin, storageLimit: 0, disabled: false, saveKey: randomBytes(12).toString('hex'), pin: '', privateTags: [] };
     db.users.push(user);
     return user;
   }
@@ -112,6 +111,8 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       title: '',
       text: '',
       tags: [],
+      ownTags: [],
+      notShared: [],
       created: at,
       updated: at,
       trashedAt: null,
@@ -125,25 +126,91 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     return item;
   }
 
-  const isHidden = (item) => !!item.private || item.tags.some((t) => db.privateTags.includes(t));
+  const userById = (uid) => db.users.find((u) => u.id === uid);
+  const isHidden = (item) => !!item.private || item.tags.some((t) => userById(item.owner).privateTags.includes(t));
+  const shownMedia = (item, base) =>
+    item.media
+      .filter((m) => !m.removed)
+      .map(({ data, removed, noThumb, ...m }) => ({
+        ...m,
+        url: `${base}/media/${item.id}/${m.id}`,
+        thumb: m.type === 'file' || noThumb ? '' : `${base}/thumb/${item.id}/${m.id}`,
+      }));
+
+  // ----- sharing -----
+
+  const person = (u) => ({ id: u.id, name: u.name });
+  /** The people something is shared with, without those whose account is off. */
+  const sharedPeople = (owner, kind, target) =>
+    db.shares
+      .filter((s) => s.owner === owner && s.kind === kind && s.target === target)
+      .map((s) => userById(s.person))
+      .filter((u) => !u.disabled)
+      .map(person);
+  /** The owner put the tag there, and did not answer "No". */
+  const ownTag = (item, tag) => item.tags.includes(tag) && item.ownTags.includes(tag) && !item.notShared.includes(tag);
+  const sharable = (item) => !item.trashedAt && !isHidden(item) && !userById(item.owner).disabled;
+
+  /** The one rule for who sees an item. */
+  const canSee = (who, item) =>
+    !who.disabled &&
+    who.id !== item.owner &&
+    sharable(item) &&
+    db.shares.some((s) => s.owner === item.owner && s.person === who.id && (s.kind === 'item' ? s.target === item.id : ownTag(item, s.target)));
+
+  const waitingTags = (item) => item.tags.filter((t) => !item.ownTags.includes(t) && !item.notShared.includes(t));
+  const asks = (item) =>
+    sharable(item)
+      ? waitingTags(item)
+          .map((tag) => ({ tag, people: sharedPeople(item.owner, 'tag', tag).map((p) => p.name) }))
+          .filter((a) => a.people.length)
+      : [];
+
+  /** What a person gets: only these fields, and only the tags shared with them. */
+  function sharedView(item, who) {
+    const { id, kind, url, site, title, text, created, updated } = item;
+    const tags = item.tags.filter((t) => ownTag(item, t) && db.shares.some((s) => s.owner === item.owner && s.person === who.id && s.kind === 'tag' && s.target === t));
+    return { id, kind, url, site, title, text, created, updated, tags, media: shownMedia(item, '/shared'), owner: person(userById(item.owner)) };
+  }
+
+  /** Keeps "own" and "No" only for tags the item still has. */
+  function prune(item) {
+    item.ownTags = item.ownTags.filter((t) => item.tags.includes(t));
+    item.notShared = item.notShared.filter((t) => item.tags.includes(t));
+  }
+
+  /** Removes shares and answers with the people who lost one. */
+  function unshare(match) {
+    const gone = db.shares.filter(match).map((s) => s.person);
+    db.shares = db.shares.filter((s) => !match(s));
+    return gone;
+  }
+
+  /** Tells everyone the owner shares with that something may have changed. No ids in it. */
+  function tell(owner, also = []) {
+    for (const who of new Set([...db.shares.filter((s) => s.owner === owner).map((s) => s.person), ...also])) send(who, 'shared', {});
+  }
 
   function view(item, short = false) {
+    const sharedWith = db.users.filter((u) => canSee(u, item)).map((u) => u.name);
+    const ask = asks(item);
     return {
       ...item,
       hidden: isHidden(item),
       owner: undefined,
+      ownTags: undefined,
+      notShared: undefined,
+      sharedWith: sharedWith.length ? sharedWith : undefined,
+      ask: ask.length ? ask : undefined,
       text: short ? item.text.slice(0, 300) : item.text,
       tags: [...item.tags],
       jobs: item.jobs.map((j) => ({ ...j })),
-      media: item.media
-        .filter((m) => !m.removed)
-        .map(({ data, removed, noThumb, ...m }) => ({
-          ...m,
-          url: `/media/${item.id}/${m.id}`,
-          thumb: m.type === 'file' || noThumb ? '' : `/thumb/${item.id}/${m.id}`,
-        })),
+      media: shownMedia(item, ''),
     };
   }
+
+  /** Only who is shared with changed: the version stays, so an open editor is not disturbed. */
+  const told = (item) => send(item.owner, 'item', view(item));
 
   function send(userId, event, data) {
     for (const c of clients) {
@@ -153,9 +220,11 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     }
   }
   function changed(item) {
+    prune(item);
     item.version++;
     item.updated = now();
     send(item.owner, 'item', view(item));
+    tell(item.owner);
   }
 
   function later(ms, fn) {
@@ -247,6 +316,8 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
 
   function seedDemo() {
     const user = db.users[0] ?? addUser('sid', 'password123', true);
+    // A second person, to share with.
+    if (db.users.length === 1) addUser('asha', 'password123', false);
     let age = 0;
     const I = (o) => makeItem({ owner: user.id, created: new Date(Date.now() - 60000 * ++age).toISOString(), ...o });
     const page = (site) => `https://${site}/a-page`;
@@ -266,6 +337,119 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       const b = many[(n * 2 + 1) % many.length];
       I({ title: `Sample note about ${a} and ${b}`, kind: 'note', text: 'Sample text.', tags: [a, b, ...(n % 3 ? [] : ['home']), ...(n % 5 ? [] : ['tools'])] });
     }
+  }
+
+  function paged(found, p, each) {
+    const start = Number(p.get('cursor') || 0);
+    const limit = Math.min(200, Number(p.get('limit') || 60));
+    return { items: found.slice(start, start + limit).map(each), next: start + limit < found.length ? String(start + limit) : null, total: found.length };
+  }
+  const newest = (a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id);
+
+  function preview(user, tag) {
+    const found = db.items.filter((i) => i.owner === user.id && i.tags.includes(tag) && sharable(i)).sort(newest);
+    const title = (i) => ({ id: i.id, title: i.title || i.url.replace(/^https?:\/\//, '') || 'Untitled note' });
+    return {
+      people: sharedPeople(user.id, 'tag', tag),
+      shared: found.filter((i) => ownTag(i, tag)).map(title),
+      waiting: found.filter((i) => !ownTag(i, tag)).map((i) => ({ ...title(i), ...(i.notShared.includes(tag) ? { no: true } : {}) })),
+    };
+  }
+
+  /** The person named in a share, or 404. */
+  function other(user, pid) {
+    const who = userById(pid);
+    if (!who || who.disabled || who.id === user.id) throw new Fail(404, 'not_found', 'This person is not here.');
+    return who;
+  }
+
+  const isPrivate = () => new Fail(409, 'private', 'Private things cannot be shared.');
+
+  function addShare(owner, who, kind, target) {
+    if (!db.shares.some((s) => s.owner === owner && s.person === who && s.kind === kind && s.target === target)) db.shares.push({ owner, person: who, kind, target });
+  }
+
+  async function sharing(req, res, seg, query, user, open, body) {
+    const method = req.method;
+    const [a, b, c] = seg;
+    const mine = () => db.items.filter((i) => i.owner === user.id);
+    if (method === 'GET' && a === 'people' && !b) return json(res, 200, db.users.filter((u) => u.id !== user.id && !u.disabled).map(person));
+    if (method === 'GET' && a === 'shares' && b === 'waiting') {
+      const found = mine().filter((i) => asks(i).length).sort(newest);
+      return json(res, 200, paged(found, query, (i) => view(i, true)));
+    }
+    if (method === 'GET' && a === 'shares') {
+      const own = db.shares.filter((s) => s.owner === user.id);
+      const names = [...new Set(own.filter((s) => s.kind === 'tag').map((s) => s.target))].sort();
+      const tags = names
+        .map((name) => {
+          const p = preview(user, name);
+          return { name, people: p.people, shared: p.shared.length, waiting: p.waiting.filter((w) => !w.no).length };
+        })
+        .filter((t) => t.people.length);
+      const items = mine()
+        .filter((i) => !i.trashedAt && (open || !isHidden(i)))
+        .sort(newest)
+        .map((i) => ({ item: view(i, true), people: sharedPeople(user.id, 'item', i.id) }))
+        .filter((s) => s.people.length);
+      return json(res, 200, { tags, items });
+    }
+    if (a === 'tag-shares' && (method === 'PUT' || method === 'DELETE')) {
+      const tag = seg.slice(2).join('/');
+      if (method === 'PUT') {
+        const who = other(user, b);
+        if (user.privateTags.includes(tag)) throw isPrivate();
+        addShare(user.id, who.id, 'tag', tag);
+      } else unshare((s) => s.owner === user.id && s.person === b && s.kind === 'tag' && s.target === tag);
+      for (const i of mine().filter((x) => x.tags.includes(tag) && !isHidden(x))) told(i);
+      send(user.id, 'tags', {});
+      tell(user.id, [b]);
+      return json(res, 200, { people: sharedPeople(user.id, 'tag', tag) });
+    }
+    if (a === 'tag-shares' && b) {
+      const tag = seg.slice(1).join('/');
+      if (method === 'POST') {
+        const ids = new Set((await body()).ids);
+        for (const i of mine().filter((x) => ids.has(x.id) && x.tags.includes(tag) && sharable(x))) {
+          i.ownTags = [...new Set([...i.ownTags, tag])];
+          i.notShared = i.notShared.filter((t) => t !== tag);
+          told(i);
+        }
+        tell(user.id);
+      }
+      return json(res, 200, preview(user, tag));
+    }
+    if (method === 'GET' && a === 'shared' && !b) {
+      const owners = [...new Set(db.shares.filter((s) => s.person === user.id).map((s) => s.owner))].map(userById).filter((u) => !u.disabled);
+      const from = query.get('from');
+      const found = db.items.filter((i) => canSee(user, i) && (!from || i.owner === from)).sort(newest);
+      return json(res, 200, { ...paged(found, query, (i) => sharedView(i, user)), people: owners.map(person) });
+    }
+    if (method === 'GET' && a === 'shared' && b === 'items') {
+      const item = db.items.find((i) => i.id === c);
+      if (!item || !canSee(user, item)) throw new Fail(404, 'not_found', 'This item is not here.');
+      return json(res, 200, sharedView(item, user));
+    }
+    throw new Fail(404, 'not_found', 'Not found.');
+  }
+
+  /** A file of a shared item. */
+  function sharedFile(req, res, url, user, kind, itemId, mediaId) {
+    const item = db.items.find((i) => i.id === itemId);
+    const found = item && user && canSee(user, item) && item.media.find((x) => x.id === mediaId && !x.removed);
+    if (!found) return json(res, 404, { error: { code: 'not_found', message: 'Not found.' } });
+    return sendMedia(req, res, url.searchParams, kind, found, { 'Cache-Control': 'private, no-cache' });
+  }
+
+  function sendMedia(req, res, query, kind, found, head = {}) {
+    if (kind === 'thumb') {
+      // The real server makes a small picture; here a picture is its own small picture.
+      if (found.type === 'video') return file(req, res, art('desk', 225), 'image/svg+xml', head);
+      return file(req, res, found.data, found.mime, head);
+    }
+    const extra = { 'Content-Security-Policy': 'sandbox', ...head };
+    if (query.get('download') === '1') extra['Content-Disposition'] = `attachment; filename="${encodeURIComponent(found.name)}"`;
+    return file(req, res, found.data, found.mime, extra);
   }
 
   function tagCounts(user, hidden) {
@@ -505,30 +689,37 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     const open = !bearer && db.unlocked.has(sid);
     const locked = () => new Fail(403, 'locked', 'This is private. Open your private items with your PIN first.');
     const needPin = () => {
-      if (!db.pin) throw new Fail(409, 'no_pin', 'Choose a PIN for your private items first.');
+      if (!user.pin) throw new Fail(409, 'no_pin', 'Choose a PIN for your private items first.');
     };
     if (query.get('private') === '1' && !open) throw locked();
     if (a === 'private') {
       if (b === 'pin') {
         const { pin, password } = await body();
         if (!/^\d{4,12}$/.test(pin)) throw new Fail(400, 'bad_pin', 'Choose a PIN of 4 to 12 digits.');
-        if (db.pin && password !== user.password) throw new Fail(400, 'wrong_password', 'The current password is not right.');
-        db.pin = pin;
+        if (user.pin && password !== user.password) throw new Fail(400, 'wrong_password', 'The current password is not right.');
+        user.pin = pin;
         db.unlocked.clear();
       } else if (b === 'unlock') {
-        if ((await body()).pin !== db.pin) throw new Fail(400, 'wrong_pin', 'The PIN is wrong.');
+        if ((await body()).pin !== user.pin) throw new Fail(400, 'wrong_pin', 'The PIN is wrong.');
         db.unlocked.add(sid);
       } else if (b === 'lock') db.unlocked.delete(sid);
       else if (b === 'tags') {
         if (method === 'PUT') needPin();
         else if (!open) throw locked();
-        db.privateTags = db.privateTags.filter((t) => t !== c);
-        if (method === 'PUT') db.privateTags.push(c);
+        user.privateTags = user.privateTags.filter((t) => t !== c);
+        if (method === 'PUT') {
+          user.privateTags.push(c);
+          tell(user.id, unshare((s) => s.owner === user.id && s.kind === 'tag' && s.target === c));
+        } else tell(user.id);
+        for (const i of db.items.filter((x) => x.owner === user.id && x.tags.includes(c))) told(i);
       }
       if (method !== 'GET' && b !== 'keep') send(user.id, 'private', {});
       const now_ = db.unlocked.has(sid);
-      return json(res, 200, { pinSet: !!db.pin, unlocked: now_, tags: now_ ? db.privateTags : [] });
+      return json(res, 200, { pinSet: !!user.pin, unlocked: now_, tags: now_ ? user.privateTags : [] });
     }
+
+    if (a === 'shared' && (b === 'media' || b === 'thumb') && method === 'GET') return sharedFile(req, res, { searchParams: query }, user, b, c, d);
+    if (['people', 'shares', 'tag-shares', 'shared'].includes(a)) return sharing(req, res, seg, query, user, open, body);
 
     if (a === 'items') {
       if (!b && method === 'GET') return json(res, 200, listItems(user, query, open));
@@ -539,17 +730,42 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
           const { item, existing } = saveUrl(user, data.url);
           return json(res, existing ? 200 : 201, existing ? { ...(isHidden(item) && !open ? { id: item.id, tags: [], media: [], jobs: [], hidden: true } : view(item)), existing: true } : view(item));
         }
-        const item = makeItem({ owner: user.id, kind: 'note', title: data.title ?? '', text: data.text ?? '', tags: data.tags ?? [] });
+        const tags = data.tags ?? [];
+        const item = makeItem({ owner: user.id, kind: 'note', title: data.title ?? '', text: data.text ?? '', tags, ownTags: [...tags] });
         send(user.id, 'item', view(item));
         return json(res, 201, view(item));
       }
       const item = db.items.find((i) => i.id === b && i.owner === user.id);
       if (!item) throw new Fail(404, 'not_found', 'This item is not here.');
       if (isHidden(item) && !open) throw locked();
+      if (c === 'shares') {
+        if (method === 'GET') return json(res, 200, { people: sharedPeople(user.id, 'item', item.id) });
+        if (method === 'PUT') {
+          other(user, d);
+          if (isHidden(item)) throw isPrivate();
+          addShare(user.id, d, 'item', item.id);
+        } else unshare((s) => s.owner === user.id && s.person === d && s.kind === 'item' && s.target === item.id);
+        told(item);
+        tell(user.id, [d]);
+        return json(res, 200, view(item));
+      }
+      if (c === 'share-answer' && method === 'POST') {
+        const { tag, share } = await body();
+        const own = item.ownTags.filter((t) => t !== tag);
+        const no = item.notShared.filter((t) => t !== tag);
+        item.ownTags = share ? [...own, tag] : own;
+        item.notShared = share ? no : [...no, tag];
+        prune(item);
+        told(item);
+        tell(user.id);
+        return json(res, 200, view(item));
+      }
       if (c === 'private') {
         if (method === 'PUT') needPin();
         item.private = method === 'PUT';
+        const lost = item.private ? unshare((s) => s.owner === user.id && s.kind === 'item' && s.target === item.id) : [];
         changed(item);
+        tell(user.id, lost);
         send(user.id, 'tags', {});
         return json(res, 200, view(item));
       }
@@ -559,7 +775,11 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
         if (data.version !== item.version) throw new Fail(409, 'stale_version', 'This item was changed somewhere else.', { current: view(item) });
         if (data.title !== undefined) item.title = data.title;
         if (data.text !== undefined) item.text = data.text;
-        if (data.tags !== undefined) item.tags = data.tags;
+        if (data.tags !== undefined) {
+          // Tags that are new here were put there by the owner.
+          item.ownTags = [...item.ownTags, ...data.tags.filter((t) => !item.tags.includes(t))];
+          item.tags = data.tags;
+        }
         if (data.mediaOrder !== undefined) item.media.sort((x, y) => data.mediaOrder.indexOf(x.id) - data.mediaOrder.indexOf(y.id));
         changed(item);
         if (data.tags !== undefined) send(user.id, 'tags', {});
@@ -570,6 +790,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
           if (!item.trashedAt) throw new Fail(400, 'not_in_trash', 'This item is not in Trash.');
           db.items.splice(db.items.indexOf(item), 1);
           send(user.id, 'removed', { id: item.id });
+          tell(user.id, unshare((s) => s.kind === 'item' && s.target === item.id));
           return json(res, 200, {});
         }
         item.trashedAt = now();
@@ -608,6 +829,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       for (const i of db.items.filter((x) => x.owner === user.id && x.trashedAt && (open || !isHidden(x)))) {
         db.items.splice(db.items.indexOf(i), 1);
         send(user.id, 'removed', { id: i.id });
+        tell(user.id, unshare((s) => s.kind === 'item' && s.target === i.id));
       }
       return json(res, 200, {});
     }
@@ -651,13 +873,24 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
 
     if (a === 'tags') {
       if (!b && method === 'GET') return json(res, 200, tagCounts(user, query.get('private') === '1'));
-      const mine = db.items.filter((i) => i.owner === user.id && i.tags.includes(b));
+      const all = db.items.filter((i) => i.owner === user.id);
       const next = method === 'PATCH' ? (await body()).name : null;
-      for (const i of mine) {
+      if (next === b) return json(res, 200, {});
+      // Merging into a tag that is there already: its shares end, and the moved items wait.
+      const merge = !!next && (all.some((i) => i.tags.includes(next)) || db.shares.some((s) => s.owner === user.id && s.kind === 'tag' && s.target === next) || user.privateTags.includes(next));
+      const lost = !next || merge ? unshare((s) => s.owner === user.id && s.kind === 'tag' && s.target === b) : [];
+      for (const s of db.shares) if (s.owner === user.id && s.kind === 'tag' && s.target === b) s.target = next;
+      for (const i of all.filter((x) => x.tags.includes(b))) {
+        if (next && !merge) {
+          i.ownTags = i.ownTags.map((t) => (t === b ? next : t));
+          i.notShared = i.notShared.map((t) => (t === b ? next : t));
+        }
         i.tags = next ? [...new Set(i.tags.map((t) => (t === b ? next : t)))] : i.tags.filter((t) => t !== b);
         changed(i);
       }
+      if (next && !merge) user.privateTags = user.privateTags.map((t) => (t === b ? next : t));
       send(user.id, 'tags', {});
+      tell(user.id, lost);
       return json(res, 200, {});
     }
 
@@ -698,6 +931,11 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     try {
       if (path.startsWith('/__test/')) return await control(req, res, path);
       if (path.startsWith('/api/v1/')) return await api(req, res, path.slice(7), url.searchParams);
+      const theirs = /^\/shared\/(media|thumb)\/([^/]+)\/([^/]+)$/.exec(path);
+      if (theirs) {
+        const user = db.users.find((u) => u.id === db.sessions.get(cookie(req)));
+        return sharedFile(req, res, url, user, theirs[1], theirs[2], theirs[3]);
+      }
       const m = /^\/(media|thumb)\/([^/]+)\/([^/]+)$/.exec(path);
       if (m) {
         const user = db.users.find((u) => u.id === db.sessions.get(cookie(req)));
@@ -705,14 +943,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
         const file_ = item?.media.find((x) => x.id === m[3]);
         if (file_ && isHidden(item) && !db.unlocked.has(cookie(req))) return json(res, 403, { error: { code: 'locked', message: 'This is private.' } });
         if (!file_) return json(res, 404, { error: { code: 'not_found', message: 'Not found.' } });
-        if (m[1] === 'thumb') {
-          // The real server makes a small picture; here a picture is its own small picture.
-          if (file_.type === 'video') return file(req, res, art('desk', 225), 'image/svg+xml');
-          return file(req, res, file_.data, file_.mime);
-        }
-        const extra = { 'Content-Security-Policy': 'sandbox' };
-        if (url.searchParams.get('download') === '1') extra['Content-Disposition'] = `attachment; filename="${encodeURIComponent(file_.name)}"`;
-        return file(req, res, file_.data, file_.mime, extra);
+        return sendMedia(req, res, url.searchParams, m[1], file_);
       }
       if (path === '/healthz') return json(res, 200, {});
       return staticFile(req, res, path);
@@ -750,5 +981,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const port = Number(args[args.indexOf('--port') + 1] && args.includes('--port') ? args[args.indexOf('--port') + 1] : 8787);
   const { url } = await start({ port, demo: args.includes('--demo') });
-  console.log(`KeepIt stand-in server on ${url}${args.includes('--demo') ? ' (sign in: sid / password123)' : ''}`);
+  console.log(`KeepIt stand-in server on ${url}${args.includes('--demo') ? ' (sign in: sid / password123, second person: asha / password123)' : ''}`);
 }

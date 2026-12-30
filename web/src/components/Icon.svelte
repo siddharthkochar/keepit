@@ -27,6 +27,7 @@
     file: 'M6 3h9l4 4v14H6zM14 3v5h5',
     left: 'M15 5l-7 7 7 7',
     right: 'M9 5l7 7-7 7',
+    people: 'M9 4a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM3 20v-1.5A4.5 4.5 0 017.5 14h3a4.5 4.5 0 014.5 4.5V20M16 4.3a3.5 3.5 0 010 6.4M18 14.4a4.5 4.5 0 013 4.1V20',
   };
   export type IconName = keyof typeof paths;
 </script>

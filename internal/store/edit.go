@@ -45,8 +45,19 @@ func (it *Item) EditText(text string) {
 	}
 }
 
-// EditTags is the user's new tag list: what disappeared stays removed.
+// EditTags is the user's new tag list: what disappeared stays removed, and what
+// is new is the user's own.
 func (it *Item) EditTags(tags []string) {
+	before := it.Tags
+	it.setTags(tags)
+	for _, t := range it.Tags {
+		if !slices.Contains(before, t) {
+			it.own(t)
+		}
+	}
+}
+
+func (it *Item) setTags(tags []string) {
 	tags = normalTags(tags)
 	for _, old := range it.Tags {
 		if !slices.Contains(tags, old) && !slices.Contains(it.State.RemovedTags, old) {
@@ -55,6 +66,47 @@ func (it *Item) EditTags(tags []string) {
 	}
 	it.State.RemovedTags = slices.DeleteFunc(it.State.RemovedTags, func(t string) bool { return slices.Contains(tags, t) })
 	it.Tags = tags
+}
+
+// own records that the user wants this tag, so sharing it needs no question.
+func (it *Item) own(tag string) {
+	it.State.NotShared = slices.DeleteFunc(it.State.NotShared, func(t string) bool { return t == tag })
+	if !slices.Contains(it.State.OwnTags, tag) {
+		it.State.OwnTags = append(it.State.OwnTags, tag)
+	}
+}
+
+// OwnAll marks every tag of a new item as typed by the user.
+func (it *Item) OwnAll() { it.State.OwnTags = normalTags(it.Tags) }
+
+// pruneTagState forgets what was said about tags the item does not have, so a
+// tag that comes back later waits again.
+func (it *Item) pruneTagState() {
+	gone := func(t string) bool { return !slices.Contains(it.Tags, t) }
+	it.State.OwnTags = slices.DeleteFunc(it.State.OwnTags, gone)
+	it.State.NotShared = slices.DeleteFunc(it.State.NotShared, gone)
+}
+
+// replaceTag renames or (with an empty target) removes one tag. With free the new
+// name was unused, so what was said about the old one goes with it; otherwise only
+// what the item already had on the new name stays.
+func (it *Item) replaceTag(old, target string, free bool) {
+	had := slices.Contains(it.Tags, target)
+	own, no := slices.Contains(it.State.OwnTags, old), slices.Contains(it.State.NotShared, old)
+	tags := slices.DeleteFunc(slices.Clone(it.Tags), func(t string) bool { return t == old })
+	if target != "" {
+		tags = append(tags, target)
+	}
+	it.setTags(tags)
+	if !free || had || target == "" {
+		return
+	}
+	if own {
+		it.State.OwnTags = append(it.State.OwnTags, target)
+	}
+	if no {
+		it.State.NotShared = append(it.State.NotShared, target)
+	}
 }
 
 // AddTags adds automatic tags, leaving out any the user removed.

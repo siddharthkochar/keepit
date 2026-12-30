@@ -4,19 +4,21 @@ import { clearSnapshot } from './cache';
 import { editorFor, forgetDrafts, forgetEditors, openEditor, unsavedIds } from './editor.svelte';
 import { list, place, privateList, type KindFilter } from './list.svelte';
 import { connect, disconnect, onLive } from './live';
+import { sharedView } from './shared.svelte';
 import { privacy } from './private.svelte';
 import { readJson, writeJson } from './store';
 import { toasts } from './toast.svelte';
-import { addBox, menu, selection, tagBox } from './ui.svelte';
+import { addBox, menu, selection, shareBox, tagBox } from './ui.svelte';
 import { uploads } from './uploads.svelte';
 import type { Status, User } from './types';
 
-export type Route = { name: 'grid' | 'private' | 'trash' | 'tags' | 'settings' } | { name: 'item'; id: string } | { name: 'invite'; code: string };
+export type Route = { name: 'grid' | 'private' | 'trash' | 'tags' | 'settings' | 'shared' } | { name: 'item' | 'shared-item'; id: string } | { name: 'invite'; code: string };
 
 export function parseRoute(hash: string): Route {
   const [, a, b] = hash.split('/');
   if (a === 'item' && b) return { name: 'item', id: decodeURIComponent(b) };
-  if (a === 'private' || a === 'trash' || a === 'tags' || a === 'settings') return { name: a };
+  if (a === 'shared' && b) return { name: 'shared-item', id: decodeURIComponent(b) };
+  if (a === 'private' || a === 'trash' || a === 'tags' || a === 'settings' || a === 'shared') return { name: a };
   if (a === 'invite' && b) return { name: 'invite', code: decodeURIComponent(b) };
   return { name: 'grid' };
 }
@@ -77,8 +79,7 @@ class Session {
           privateList.tagsChanged();
         }
         void privacy.refresh();
-      }
-      else {
+      } else if (e.type === 'reconnected') {
         void list.reload(true);
         list.tagsChanged();
         if (privacy.unlocked) void privateList.reload(true);
@@ -142,6 +143,8 @@ class Session {
     disconnect();
     privacy.reset();
     uploads.reset();
+    sharedView.reset();
+    shareBox.target = null;
     forgetEditors();
     list.reset();
     addBox.reset();

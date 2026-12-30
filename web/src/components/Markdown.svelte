@@ -1,7 +1,8 @@
 <script lang="ts">
   import { parse, type Node } from '../lib/markdown';
 
-  let { source, empty, onedit }: { source: string; empty: string; onedit: () => void } = $props();
+  /** Without `onedit` it is only for reading. */
+  let { source, empty, onedit }: { source: string; empty: string; onedit?: () => void } = $props();
 
   const tags = { p: 'p', ul: 'ul', ol: 'ol', li: 'li', quote: 'blockquote', em: 'em', strong: 'strong', del: 'del', a: 'a', h: 'h2', code: 'code', pre: 'pre', br: 'br', hr: 'hr' } as const;
 
@@ -39,16 +40,23 @@
   function click(e: MouseEvent) {
     if ((e.target as HTMLElement).closest('a') || !window.getSelection()?.isCollapsed) return;
     if ((e as PointerEvent).pointerType === 'touch' || matchMedia('(pointer: coarse)').matches) return;
-    onedit();
+    onedit?.();
   }
 
   function key(e: KeyboardEvent) {
     if (e.key === 'Enter' && e.target === e.currentTarget) {
       e.preventDefault();
-      onedit();
+      onedit?.();
     }
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class={["md", { "empty-text": !source.trim() }]} role="group" tabindex="0" aria-label="Text. Press Enter to change it." {@attach markdown(source)} onclick={click} onkeydown={key}></div>
+<div
+  class={["md", { "empty-text": !source.trim(), read: !onedit }]}
+  role="group"
+  tabindex={onedit ? 0 : undefined}
+  aria-label={onedit ? 'Text. Press Enter to change it.' : 'Text'}
+  {@attach markdown(source)}
+  onclick={onedit && click}
+  onkeydown={onedit && key}></div>

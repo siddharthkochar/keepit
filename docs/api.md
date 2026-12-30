@@ -59,6 +59,8 @@ In lists, `text` is the first 300 characters. `version` rises on every change. `
 
 GET /tags -> `[{name,count}]`, most used first. PATCH /tags/{name} `{name}` renames, or merges if the new name exists.
 DELETE /tags/{name} removes it from all items.
+Renaming to an unused name keeps the tag's shares. Merging into a tag that is in use ends the old tag's shares, and the merged
+items wait for a "Share this?" answer on the new tag. Deleting a tag ends its shares.
 
 ## Private items
 
@@ -80,6 +82,52 @@ with an item that has only its id and `hidden`. Unlocking counts for one login s
 
 Renaming a private tag keeps it private. Deleting it marks its items private.
 
+## Sharing
+
+View only, with other accounts on this server. A person sees an item of an owner when all of this holds: neither account is
+disabled, the item is not in Trash and not hidden (also while the owner has it unlocked), and the item itself is shared with the
+person, or a tag shared with the person is on the item as the owner's own tag. A tag is the owner's own when the owner added it
+(POST /items, PATCH) or answered Yes. A tag added by KeepIt, typed into item.md by hand, or older than this feature waits, and
+the post is not shared through it. Making an item private ends its direct shares; making a tag private ends the tag's shares.
+
+The owner's item gains `"sharedWith":["name"]` (who sees it now) and `"ask":[{"tag":"trip","people":["name"]}]` (a shared tag
+waits for an answer). Both are left out when empty; hidden and trashed items have neither.
+
+| Call | Meaning |
+|---|---|
+| GET /people | -> `[{id,name}]`, the other accounts that are not disabled |
+| GET /shares | -> `{tags:[{name,people:[{id,name}],shared:n,waiting:n}], items:[{item:<item>,people:[{id,name}]}]}`; `waiting` leaves out the "No" answers. Counts never include hidden items; while locked no hidden item is listed |
+| GET /shares/waiting?cursor=&limit= | -> `{items:[<item with ask>],next,total}`, never hidden or trashed items |
+| GET /items/{id}/shares | -> `{people:[{id,name}]}`, direct shares only |
+| PUT, DELETE /items/{id}/shares/{person} | share or stop -> item |
+| GET /tag-shares/{name} | -> `{people:[{id,name}],shared:[{id,title}],waiting:[{id,title,no?}]}`; `no` marks an earlier "No" |
+| POST /tag-shares/{name} | `{ids:[]}` answers Yes for exactly these posts; ids that are hidden, trashed or lack the tag are ignored -> as GET |
+| PUT, DELETE /tag-shares/{person}/{name} | share or stop -> `{people:[{id,name}]}` |
+| POST /items/{id}/share-answer | `{tag,share}` -> item; the version does not change |
+
+PUT for an unknown, disabled or own account -> 404. Sharing something hidden -> 409 `private`, and so does `share:true` for a
+hidden item.
+
+### For the person something is shared with
+
+These are the only calls for another account's items; every call above and under Items keeps answering 404 for them. There is no
+call that changes anything.
+
+| Call | Meaning |
+|---|---|
+| GET /shared?from=&cursor=&limit= | -> `{items:[<shared item>],next,total,people:[{id,name}]}`; `from` is an owner's id, `people` are all owners who share with you |
+| GET /shared/items/{id} | shared item |
+| GET /shared/media/{item}/{mid}, GET /shared/thumb/{item}/{mid} | the files, also without `/api/v1`; `Cache-Control: private, no-cache`, otherwise as under Files |
+
+```json
+{"id":"","kind":"","url":"","site":"","title":"","text":"","created":"","updated":"","tags":["only the tags shared with you"],
+ "media":[{"id":"m1","type":"","name":"","mime":"","size":1,"width":0,"height":0,"duration":0,
+           "url":"/shared/media/<item>/m1","thumb":"/shared/thumb/<item>/m1"}],
+ "owner":{"id":"","name":""}}
+```
+
+No access -> 404 `not_found`, the same answer as for an item that does not exist.
+
 ## Save to KeepIt button
 
 `GET /clip` is a web page. The bookmark opens it and sends `postMessage({keepit:1,key,url,title,html})` after the page says
@@ -95,7 +143,9 @@ GET /plugins -> name, version, last check. POST /plugins/update. POST /rescan.
 ## Live updates
 
 GET /events is a server-sent event stream: `item` (full item), `removed` `{id}`, `tags` `{}`,
-`private` `{}` (locked, unlocked, or private tags changed: load the lists again). A locked session gets `removed` for a hidden item. The client reloads its list after
+`private` `{}` (locked, unlocked, or private tags changed: load the lists again; also sent after a change of a tag's shares that touches
+many items), `shared` `{}` (what others share with you may have changed: load the shared lists again, and an open shared item,
+closing it on 404; it can come many times in a row, so wait about a second). A locked session gets `removed` for a hidden item. The client reloads its list after
 a reconnect.
 
 ## Files

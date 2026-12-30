@@ -52,6 +52,11 @@ class TagBox {
   target = $state.raw<{ id: string } | 'chosen' | null>(null);
 }
 
+/** "Share with...": one item, or a tag. */
+class ShareBox {
+  target = $state.raw<{ id: string; title: string } | { tag: string } | null>(null);
+}
+
 class Selection {
   on = $state(false);
   ids = new SvelteSet<string>();
@@ -81,4 +86,5 @@ class Selection {
 export const menu = new Menu();
 export const addBox = new AddBox();
 export const tagBox = new TagBox();
+export const shareBox = new ShareBox();
 export const selection = new Selection();

@@ -33,6 +33,7 @@
   </div>
   <nav class="side-foot" aria-label="More places">
     {#if privacy.unlocked}<a class="nav" href="#/private" aria-current={session.route.name === 'private' ? 'page' : undefined}><Icon name="unlock" />Private</a>{/if}
+    <a class="nav" href="#/shared" aria-current={session.route.name === 'shared' || session.route.name === 'shared-item' ? 'page' : undefined}><Icon name="people" />Shared</a>
     <a class="nav" href="#/trash" aria-current={session.route.name === 'trash' ? 'page' : undefined}><Icon name="trash" />Trash</a>
     <a class="nav" href="#/settings" aria-current={session.route.name === 'settings' ? 'page' : undefined}><Icon name="settings" />Settings</a>
   </nav>

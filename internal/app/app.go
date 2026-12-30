@@ -121,6 +121,7 @@ func New(c Config) (*App, error) {
 // connect passes every change of an item on to search, the queue and open screens.
 func (a *App) connect() {
 	a.Store.PrivateTags = a.accounts.PrivateTags
+	a.Store.Grants = a.accounts.Grants
 	a.Store.OnSave = func(it *store.Item, content bool) {
 		if content {
 			files := make([]string, len(it.Media))
@@ -131,6 +132,7 @@ func (a *App) connect() {
 			if err := a.search.Put(it.User, doc); err != nil {
 				log.Println("search file:", err)
 			}
+			a.shareChanged(it.User, it.ID, it.State.Private)
 		}
 		a.events.Publish(it.User, "item", a.Jobs.View(it))
 	}
@@ -139,6 +141,7 @@ func (a *App) connect() {
 			log.Println("search file:", err)
 		}
 		a.Jobs.Forget(id)
+		a.shareChanged(user, id, true)
 		a.events.Publish(user, "removed", map[string]string{"id": id})
 		a.events.Publish(user, "tags", struct{}{})
 	}

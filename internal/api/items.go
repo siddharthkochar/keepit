@@ -126,15 +126,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request, user accounts.User
 	if filter.Trash {
 		filter.Show = s.trashShow(r, user.ID)
 	}
-	limit, err := strconv.Atoi(query.Get("limit"))
-	if err != nil || limit <= 0 {
-		limit = defaultPage
-	}
-	limit = min(limit, maxPage)
-	offset, err := strconv.Atoi(query.Get("cursor"))
-	if err != nil || offset < 0 {
-		offset = 0
-	}
+	offset, limit := window(r)
 	var result page
 	if q := strings.TrimSpace(query.Get("q")); q != "" {
 		result.Items, result.Total, err = s.searchPage(r.Context(), user.ID, q, filter, offset, limit)
@@ -150,11 +142,31 @@ func (s *server) list(w http.ResponseWriter, r *http.Request, user accounts.User
 	for i := range result.Items {
 		s.Jobs.Decorate(user.ID, &result.Items[i])
 	}
-	if end := offset + len(result.Items); end < result.Total && len(result.Items) > 0 {
-		next := strconv.Itoa(end)
-		result.Next = &next
-	}
+	result.Next = nextPage(offset, len(result.Items), result.Total)
 	return reply(w, http.StatusOK, result)
+}
+
+// window is the page a list request asks for.
+func window(r *http.Request) (offset, limit int) {
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit <= 0 {
+		limit = defaultPage
+	}
+	offset, err = strconv.Atoi(r.URL.Query().Get("cursor"))
+	if err != nil || offset < 0 {
+		offset = 0
+	}
+	return offset, min(limit, maxPage)
+}
+
+// nextPage is the cursor after this page, or nil at the end.
+func nextPage(offset, count, total int) *string {
+	end := offset + count
+	if end >= total || count == 0 {
+		return nil
+	}
+	next := strconv.Itoa(end)
+	return &next
 }
 
 func (s *server) searchPage(ctx context.Context, user, q string, filter store.Filter, offset, limit int) ([]store.View, int, error) {
@@ -306,6 +318,17 @@ func (s *server) changeTag(w http.ResponseWriter, r *http.Request, user accounts
 	if private && !s.unlocked(r, user.ID) {
 		return errLocked
 	}
+	// decided before anything is written: afterwards the new name has items
+	free := false
+	if target != "" && old != target {
+		used, err := s.Store.HasTag(user.ID, target)
+		if err != nil {
+			return err
+		}
+		free = !used && !s.Accounts.TagShared(user.ID, target) && !slices.Contains(s.Accounts.PrivateTags(user.ID), target)
+	}
+	shared := old != "" && old != target && s.Accounts.TagShared(user.ID, old)
+	defer s.sharesChanged(user.ID, s.Accounts.SharePeople(user.ID))
 	if private {
 		var err error
 		if target != "" {
@@ -319,8 +342,20 @@ func (s *server) changeTag(w http.ResponseWriter, r *http.Request, user accounts
 		defer s.privateChanged(user.ID)
 	}
 	defer s.tagsChanged(user.ID)
-	// a private tag may have no items
-	if err := s.Store.RenameTag(user.ID, old, name); err != nil && !(private && errors.Is(err, store.ErrNotFound)) {
+	// shares first: a failure half way then leaves less shared, never more
+	if shared {
+		var err error
+		if free && !private {
+			err = s.Accounts.MoveTagShares(user.ID, old, target)
+		} else {
+			err = s.Accounts.EndShares(user.ID, accounts.ShareTag, old)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	// a private or shared tag may have no items
+	if err := s.Store.RenameTag(user.ID, old, name, free); err != nil && !((private || shared) && errors.Is(err, store.ErrNotFound)) {
 		return err
 	}
 	if private {

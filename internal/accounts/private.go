@@ -96,7 +96,13 @@ func (a *Accounts) PrivateTags(user string) []string {
 	return a.private.users[user].Tags
 }
 
+// SetPrivateTag also ends the shares of a tag that becomes private.
 func (a *Accounts) SetPrivateTag(user, tag string, on bool) error {
+	if on {
+		if err := a.EndShares(user, ShareTag, tag); err != nil {
+			return err
+		}
+	}
 	return a.changePrivate(user, func(p *privacy) {
 		p.Tags = slices.DeleteFunc(p.Tags, func(t string) bool { return t == tag })
 		if on {

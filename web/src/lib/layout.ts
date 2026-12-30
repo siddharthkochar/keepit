@@ -65,6 +65,7 @@ export function estimateHeight(card: Card, width: number): number {
   const inner = width - 26;
   let h = 26 + 22 * lines(cardTitle(card), inner, 8.6, 3) + 32;
   if (card.tags.length) h += touch ? 40 : 32;
+  if (card.ask?.length) h += 60 + 20 * lines(`Share this with ${card.ask[0].people.join(', ')}?`, inner, 7.4, 3);
   const picture = cardPicture(card);
   if (picture) h += (width - 2) * pictureRatio(picture);
   const working = !card.pending?.error && card.jobs.some((j) => j.state === 'waiting' || j.state === 'running');

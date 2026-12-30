@@ -21,6 +21,7 @@ A usual bookmark app keeps the address. A usual note app keeps what you type. Ke
 |---|---|---|
 | 🎬 | **Videos are saved and play in place** | The video file is downloaded to your server. Watch it in the browser, on a phone too, without downloading it first. |
 | 🔒 | **Private posts and private tags** | Hide one post, or a whole tag including posts you add to it later. The server itself refuses the text, pictures and videos until your PIN is entered. It locks again after 15 minutes without use. |
+| 🤝 | **Sharing that asks first** | Share one post, or a whole tag, with another person on your server. They can view it, not change it. If KeepIt added the tag itself, the post waits for your Yes. Private posts are never shared. |
 | ✍️ | **Your edits always win** | Fetching a page again never replaces a title, text or tag you changed, and never brings back a picture or tag you removed. |
 | 📁 | **Your files are the real data** | Every item is a normal folder with a readable `item.md` and its media. The item index can be deleted and rebuilt from these folders. |
 | 🧱 | **Works with sites that block servers** | Click "Save to KeepIt" while reading a page such as Reddit. It sends the page as you see it, and no site login is stored. |
@@ -33,7 +34,7 @@ A usual bookmark app keeps the address. A usual note app keeps what you type. Ke
 - 🏷️ **Automatic tags** for type and site, and for topics with Gemini or any OpenAI-compatible service, including a local one (off by default)
 - 📝 **Notes and files**: write a note, or add your own pictures, videos and documents to any item
 - 📱 **Installable on a phone**, with an entry in Android's share menu
-- 👨‍👩‍👧 **Several people on one server**, each seeing only their own items; new people join by invite link
+- 👨‍👩‍👧 **Several people on one server**, each with their own items; new people join by invite link
 - ⚡ **Live progress** on each card, with the reason in plain words when something could not be saved
 - 🗑️ **Trash** that keeps deleted items for 30 days
 - 🌗 **Light and dark** theme
@@ -90,6 +91,8 @@ an app on a phone, and its entry in the share menu, need `https`.
 - **Automatic tags:** the type and the site are always added. For topics, choose Gemini or an OpenAI-compatible service in Settings.
 - **Private items:** choose "Make private" in the menu of an item or of a tag. They leave the lists, search and tags, and open with a PIN
   under Settings, Private. The PIN protects the app; the files on the drive are not encrypted.
+- **Share with a person:** choose "Share with..." in the menu of an item or of a tag, and tick the person. They find it under Shared,
+  With me. Shared, By me lists everything you share, with a Stop button. The other person needs an account; invite them in Settings.
 - **Edits are safe:** fetching again never replaces a title, text or tag you changed, and never brings back what you removed.
 
 ## 🚚 Copy items from Karakeep

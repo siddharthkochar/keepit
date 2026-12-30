@@ -20,6 +20,8 @@ func (s *server) fileRoutes() {
 	for _, prefix := range []string{"", "/api/v1"} {
 		s.mux.HandleFunc("GET "+prefix+"/media/{item}/{mid}", s.guarded("item", s.media))
 		s.mux.HandleFunc("GET "+prefix+"/thumb/{item}/{mid}", s.guarded("item", s.thumb))
+		s.mux.HandleFunc("GET "+prefix+"/shared/media/{item}/{mid}", s.signed(s.sharedMedia))
+		s.mux.HandleFunc("GET "+prefix+"/shared/thumb/{item}/{mid}", s.signed(s.sharedThumb))
 	}
 	s.route("POST", "/uploads", s.signed(s.startUpload))
 	s.route("GET", "/uploads/{id}", s.signed(s.uploadStatus))
@@ -56,13 +58,17 @@ func serve(w http.ResponseWriter, r *http.Request, path string) error {
 	return nil
 }
 
-// media sends an attached file. Only known pictures, video and audio are shown
-// in the browser, and even those are sandboxed.
 func (s *server) media(w http.ResponseWriter, r *http.Request, user accounts.User) error {
 	it, m, err := s.find(r, user.ID)
 	if err != nil {
 		return err
 	}
+	return sendMedia(w, r, it, m, s.keep(it, "private, max-age=86400"))
+}
+
+// sendMedia sends an attached file. Only known pictures, video and audio are
+// shown in the browser, and even those are sandboxed.
+func sendMedia(w http.ResponseWriter, r *http.Request, it *store.Item, m store.Media, cache string) error {
 	header := w.Header()
 	contentType, disposition := m.Mime, "inline"
 	if !media.Inline(m.Mime) {
@@ -74,7 +80,7 @@ func (s *server) media(w http.ResponseWriter, r *http.Request, user accounts.Use
 	header.Set("Content-Type", contentType)
 	header.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": m.Name}))
 	header.Set("Content-Security-Policy", "sandbox")
-	header.Set("Cache-Control", s.keep(it, "private, max-age=86400"))
+	header.Set("Cache-Control", cache)
 	return serve(w, r, store.MediaPath(it, m))
 }
 
@@ -83,6 +89,10 @@ func (s *server) thumb(w http.ResponseWriter, r *http.Request, user accounts.Use
 	if err != nil {
 		return err
 	}
+	return sendThumb(w, r, it, m, s.keep(it, "private, max-age=31536000, immutable"))
+}
+
+func sendThumb(w http.ResponseWriter, r *http.Request, it *store.Item, m store.Media, cache string) error {
 	if !m.Thumb {
 		return errNoMedia
 	}
@@ -98,7 +108,7 @@ func (s *server) thumb(w http.ResponseWriter, r *http.Request, user accounts.Use
 		}
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Cache-Control", s.keep(it, "private, max-age=31536000, immutable"))
+	w.Header().Set("Cache-Control", cache)
 	return serve(w, r, path)
 }
 

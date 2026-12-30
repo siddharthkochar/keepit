@@ -6,7 +6,7 @@
   import { privacy } from '../lib/private.svelte';
   import { showFilter } from '../lib/session.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import { menu } from '../lib/ui.svelte';
+  import { menu, shareBox } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
   let box: HTMLInputElement;
@@ -70,6 +70,7 @@
       anchor: e.currentTarget as HTMLElement,
       label: `#${tag}`,
       entries: () => [
+        { label: 'Share with...', icon: 'people', run: () => (shareBox.target = { tag }) },
         { label: 'Rename or merge', icon: 'edit', run: () => void startRename(tag) },
         { label: 'Make private', icon: 'lock', run: () => void privacy.markTag(tag, true) },
         { label: 'Delete', icon: 'trash', danger: true, run: () => remove(tag) },

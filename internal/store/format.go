@@ -138,9 +138,12 @@ func load(dir, user, id string) (*Item, bool, error) {
 	written := it.State.Written
 	current := hash(string(markdown))
 	if current == written.Hash || current == written.PrevHash {
+		// state.json may be newer than item.md after a power failure
+		it.pruneTagState()
 		return it, false, nil
 	}
 	adoptHandEdits(it, written)
+	it.pruneTagState()
 	return it, true, nil
 }
 
@@ -167,6 +170,7 @@ func adoptHandEdits(it *Item, written Written) {
 // save writes state.json first: if the power fails between the two files, the
 // marks protecting the user's edits are already there.
 func save(it *Item) error {
+	it.pruneTagState()
 	markdown := encodeMarkdown(it)
 	previous, err := os.ReadFile(filepath.Join(it.dir, "item.md"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

@@ -37,6 +37,6 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     rolldownOptions: { input: { main: 'index.html', clip: 'clip.html' } },
   },
-  server: { proxy: { '/api': server, '/media': server, '/thumb': server } },
+  server: { proxy: { '/api': server, '/media': server, '/thumb': server, '/shared/': server } },
   test: { include: ['tests/unit/**/*.test.ts'] },
 } as any);

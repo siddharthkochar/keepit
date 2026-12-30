@@ -159,10 +159,12 @@ func (s *server) markTag(w http.ResponseWriter, r *http.Request, user accounts.U
 	if on && !s.Accounts.HasPin(user.ID) {
 		return accounts.ErrNoPin
 	}
+	people := s.Accounts.SharePeople(user.ID)
 	if err := s.Accounts.SetPrivateTag(user.ID, tag, on); err != nil {
 		return err
 	}
 	s.privateChanged(user.ID)
+	s.sharesChanged(user.ID, people)
 	return s.privateState(w, r, user)
 }
 

@@ -32,7 +32,11 @@ CREATE INDEX IF NOT EXISTS items_list ON items(user, trashed, created DESC, id D
 CREATE INDEX IF NOT EXISTS items_url ON items(user, urlkey);
 CREATE TABLE IF NOT EXISTS item_tags(id TEXT NOT NULL, user TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(id, tag));
 CREATE INDEX IF NOT EXISTS item_tags_user ON item_tags(user, tag);
-CREATE TABLE IF NOT EXISTS item_private(id TEXT PRIMARY KEY);`
+CREATE TABLE IF NOT EXISTS item_private(id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS item_tagstate(id TEXT NOT NULL, user TEXT NOT NULL, tag TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(id, tag));
+-- also fires for an older program that rewrites an item's tags and does not know this table
+CREATE TRIGGER IF NOT EXISTS item_tagstate_end AFTER DELETE ON item_tags
+BEGIN DELETE FROM item_tagstate WHERE id = OLD.id AND tag = OLD.tag; END;`
 
 func openIndex(path string) (*sql.DB, bool, error) {
 	_, statErr := os.Stat(path)
@@ -75,12 +79,26 @@ func (s *Store) index(it *Item) error {
 	if err != nil {
 		return err
 	}
+	if _, err := tx.Exec("DELETE FROM item_tagstate WHERE id = ?", it.ID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec("DELETE FROM item_tags WHERE id = ?", it.ID); err != nil {
 		return err
 	}
 	for _, tag := range it.Tags {
 		if _, err := tx.Exec("INSERT OR IGNORE INTO item_tags VALUES(?,?,?)", it.ID, it.User, tag); err != nil {
 			return err
+		}
+	}
+	// "no" is written first, so that it wins
+	for _, said := range []struct {
+		state string
+		tags  []string
+	}{{"no", it.State.NotShared}, {"own", it.State.OwnTags}} {
+		for _, tag := range said.tags {
+			if _, err := tx.Exec("INSERT OR IGNORE INTO item_tagstate VALUES(?,?,?,?)", it.ID, it.User, tag, said.state); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := tx.Exec("DELETE FROM item_private WHERE id = ?", it.ID); err != nil {
@@ -95,6 +113,9 @@ func (s *Store) index(it *Item) error {
 }
 
 func (s *Store) unindex(id string) error {
+	if _, err := s.db.Exec("DELETE FROM item_tagstate WHERE id = ?", id); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec("DELETE FROM item_tags WHERE id = ?", id); err != nil {
 		return err
 	}

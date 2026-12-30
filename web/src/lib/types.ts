@@ -41,6 +41,58 @@ export interface Item {
   hidden?: boolean;
   match?: { field: 'title' | 'tag' | 'file' | 'text'; line: string };
   existing?: boolean;
+  /** The people who can see it now. */
+  sharedWith?: string[];
+  /** Tags that are shared, but were not put there by the owner: the item waits for Yes or No. */
+  ask?: Ask[];
+}
+
+export interface Ask {
+  tag: string;
+  people: string[];
+}
+
+export interface Person {
+  id: string;
+  name: string;
+}
+
+/** What another person shared, as far as it may be seen. Not an Item: most of an item is left out. */
+export interface SharedItem {
+  id: string;
+  kind: Kind;
+  url: string;
+  site: string;
+  title: string;
+  text: string;
+  created: string;
+  updated: string;
+  /** Only the tags that are shared. */
+  tags: string[];
+  media: Media[];
+  owner: Person;
+}
+
+export interface SharedPage {
+  items: SharedItem[];
+  next: string | null;
+  total: number;
+  /** Everyone who shares something with me. */
+  people: Person[];
+}
+
+/** What I share. */
+export interface Shares {
+  tags: { name: string; people: Person[]; shared: number; waiting: number }[];
+  items: { item: Item; people: Person[] }[];
+}
+
+/** What sharing a tag would show, and what would wait. */
+export interface TagShare {
+  people: Person[];
+  shared: { id: string; title: string }[];
+  /** `no`: the owner already answered No. */
+  waiting: { id: string; title: string; no?: boolean }[];
 }
 
 /** An item as it is shown in a list. `key` stays the same when a card that is being saved gets its real id. */

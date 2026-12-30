@@ -67,6 +67,8 @@ func New(c Config) http.Handler {
 	s.itemRoutes()
 	s.fileRoutes()
 	s.privateRoutes()
+	s.shareRoutes()
+	s.sharedRoutes()
 	s.adminRoutes()
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.webRoutes()
@@ -158,6 +160,7 @@ var errorCodes = []struct {
 	{store.ErrNotTrashed, http.StatusConflict, "not_in_trash"},
 	{store.ErrBadURL, http.StatusBadRequest, "bad_url"},
 	{store.ErrBadTag, http.StatusBadRequest, "bad_tag"},
+	{store.ErrHidden, http.StatusConflict, "private"},
 	{store.ErrNoDrive, http.StatusServiceUnavailable, "no_drive"},
 	{jobs.ErrNoAddress, http.StatusBadRequest, "no_address"},
 	{accounts.ErrWrongPassword, http.StatusUnauthorized, "wrong_password"},

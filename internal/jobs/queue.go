@@ -322,9 +322,11 @@ func (m *Manager) reporter(j job) func(float64) {
 }
 
 // Decorate adds the progress of running jobs to a view.
-// It also says whether the item is hidden, which depends on the user's private tags.
+// It also says whether the item is hidden, which depends on the user's private tags,
+// and who it is shared with.
 func (m *Manager) Decorate(user string, v *store.View) {
 	v.Hidden = m.Store.IsHidden(user, v.Private, v.Tags)
+	m.sharing(user, v)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i, job := range v.Jobs {

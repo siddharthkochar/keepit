@@ -17,6 +17,8 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  // What others share may be taken back at any time: never kept.
+  if (url.pathname.startsWith('/shared/')) return;
   if (e.request.method !== 'GET' || url.origin !== location.origin || !FILES.includes(url.pathname)) return;
   const stored = () => caches.open(CACHE).then((c) => c.match(url.pathname));
   // The page itself: newest first, the kept copy when the server cannot be reached.

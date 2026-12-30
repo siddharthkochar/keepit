@@ -47,6 +47,7 @@ type Accounts struct {
 	db      *sql.DB
 	limit   *limiter
 	private private
+	shares  shares
 }
 
 // New prepares the tables in the given database (config/app.db).
@@ -55,7 +56,7 @@ func New(db *sql.DB) (*Accounts, error) {
 		return nil, err
 	}
 	a := &Accounts{db: db, limit: newLimiter()}
-	return a, a.loadPrivate()
+	return a, errors.Join(a.loadPrivate(), a.loadShares())
 }
 
 func secret() string {

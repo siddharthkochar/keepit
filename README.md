@@ -1,17 +1,56 @@
-# KeepIt
+<p align="center"><img src="web/public/icons/icon.svg" width="96" alt="KeepIt icon"></p>
 
-Save a link and keep your own copy: title, text, pictures and video, tagged and searchable. Everything is on your own server.
+<h1 align="center">KeepIt</h1>
 
-## What you need
+<p align="center"><b>Save a link. Keep the whole thing.</b><br>
+Title, text, pictures and video, tagged and searchable, on your own server.</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
+  <img src="https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white" alt="Svelte 5">
+  <img src="https://img.shields.io/badge/SQLite-index-003B57?logo=sqlite&logoColor=white" alt="SQLite">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/Raspberry%20Pi-4-A22846?logo=raspberrypi&logoColor=white" alt="Raspberry Pi 4">
+</p>
+
+## ✨ What makes it different
+
+A usual bookmark app keeps the address. A usual note app keeps what you type. KeepIt keeps the content itself, and treats it as yours.
+
+| | Feature | What it means |
+|---|---|---|
+| 🎬 | **Videos are saved and play in place** | The video file is downloaded to your server. Watch it in the browser, on a phone too, without downloading it first. |
+| 🔒 | **Private posts and private tags** | Hide one post, or a whole tag including posts you add to it later. The server itself refuses the text, pictures and videos until your PIN is entered. It locks again after 15 minutes without use. |
+| ✍️ | **Your edits always win** | Fetching a page again never replaces a title, text or tag you changed, and never brings back a picture or tag you removed. |
+| 📁 | **Your files are the real data** | Every item is a normal folder with a readable `item.md` and its media. The item index can be deleted and rebuilt from these folders. |
+| 🧱 | **Works with sites that block servers** | Click "Save to KeepIt" while reading a page such as Reddit. It sends the page as you see it, and no site login is stored. |
+| 🪶 | **Small enough for a Raspberry Pi** | 5 to 37 MB of memory when idle, measured on a Pi 4. No Chrome and no separate database server. |
+| 🧩 | **Plugins in any language** | A plugin is a small program that reads and writes JSON. Page text, YouTube, X, Reddit and GitHub already work this way. |
+
+## 📦 Also included
+
+- 🔎 **Search** in titles, tags, file names and full text; titles and tags are found even when only partly typed
+- 🏷️ **Automatic tags** for type and site, and for topics with Gemini or any OpenAI-compatible service, including a local one (off by default)
+- 📝 **Notes and files**: write a note, or add your own pictures, videos and documents to any item
+- 📱 **Installable on a phone**, with an entry in Android's share menu
+- 👨‍👩‍👧 **Several people on one server**, each seeing only their own items; new people join by invite link
+- ⚡ **Live progress** on each card, with the reason in plain words when something could not be saved
+- 🗑️ **Trash** that keeps deleted items for 30 days
+- 🌗 **Light and dark** theme
+- 🛡️ **Safe downloads**: a saved link cannot be used to reach your router or other devices at home
+- 🔌 **[HTTP API](docs/api.md)** with personal tokens
+
+## 🧰 What you need
 
 - A computer that is always on: a PC or a Raspberry Pi 4 (64-bit system), with Docker and its compose plugin.
 - About 1 GB of disk for the image, plus room for what you save.
 
-## Install
+## 🚀 Install
 
 1. Build the image on a PC (a Pi is too slow for this). You need Go, npm and Podman or Docker.
 
    ```sh
+   git clone https://github.com/siddharthkochar/keepit.git && cd keepit
    scripts/build.sh arm64          # or amd64 for a PC
    mkdir -p dist/arm64 && mv keepit dist/arm64/
    podman build --format docker --platform linux/arm64 -f deploy/Dockerfile -t keepit:latest .
@@ -44,7 +83,7 @@ Save a link and keep your own copy: title, text, pictures and video, tagged and 
 For an `https` address, put a reverse proxy in front, forward it to the port above and set `KEEPIT_PUBLIC_URL`. Installing KeepIt as
 an app on a phone, and its entry in the share menu, need `https`.
 
-## Daily use
+## 💡 Daily use
 
 - **Save:** paste a link into the box at the top, or share it to KeepIt from the phone.
 - **Sites that block servers (Reddit):** drag "Save to KeepIt" from Settings to the bookmarks bar, open the page and click it.
@@ -53,7 +92,7 @@ an app on a phone, and its entry in the share menu, need `https`.
   under Settings, Private. The PIN protects the app; the files on the drive are not encrypted.
 - **Edits are safe:** fetching again never replaces a title, text or tag you changed, and never brings back what you removed.
 
-## Copy items from Karakeep
+## 🚚 Copy items from Karakeep
 
 Karakeep is only read. Stop KeepIt first, and use a copy of Karakeep's `db.db`:
 
@@ -65,13 +104,13 @@ docker compose start
 
 Running it again skips what is already there.
 
-## Backup and repair
+## 💾 Backup and repair
 
 - Back up both folders. The items folder alone is enough to get every item back: each one is a folder with a readable `item.md`.
 - KeepIt does not start when the items drive is missing, so it never fills the system disk by mistake.
 - To rebuild the index, stop KeepIt, delete `index.db` and the `search` folder from the settings folder, and start it again.
 
-## Measured on a Raspberry Pi 4 (2026-12-28, home network)
+## 📊 Measured on a Raspberry Pi 4 (2026-12-28, home network)
 
 | What | Target | Measured |
 |---|---|---|

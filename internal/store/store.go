@@ -28,13 +28,16 @@ type Store struct {
 	// OnSave is called after an item was written; content is false when only job states changed.
 	OnSave   func(it *Item, content bool)
 	OnDelete func(user, id string)
+	// PrivateTags lists the tags that hide their items.
+	PrivateTags func(user string) []string
 }
 
 // Open opens the data folder and its index. With fresh (a new installation) the
 // data folder is created and marked; otherwise the marker must already be there,
 // so that an unplugged drive is never mistaken for an empty library.
 func Open(data, config string, fresh bool) (*Store, error) {
-	s := &Store{data: data, OnSave: func(*Item, bool) {}, OnDelete: func(string, string) {}}
+	s := &Store{data: data, OnSave: func(*Item, bool) {}, OnDelete: func(string, string) {},
+		PrivateTags: func(string) []string { return nil }}
 	if err := s.Check(); err != nil {
 		if !fresh {
 			return nil, fmt.Errorf("%w The file %s is missing in %s", err, marker, data)

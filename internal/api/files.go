@@ -18,8 +18,8 @@ import (
 
 func (s *server) fileRoutes() {
 	for _, prefix := range []string{"", "/api/v1"} {
-		s.mux.HandleFunc("GET "+prefix+"/media/{item}/{mid}", s.signed(s.media))
-		s.mux.HandleFunc("GET "+prefix+"/thumb/{item}/{mid}", s.signed(s.thumb))
+		s.mux.HandleFunc("GET "+prefix+"/media/{item}/{mid}", s.guarded("item", s.media))
+		s.mux.HandleFunc("GET "+prefix+"/thumb/{item}/{mid}", s.guarded("item", s.thumb))
 	}
 	s.route("POST", "/uploads", s.signed(s.startUpload))
 	s.route("GET", "/uploads/{id}", s.signed(s.uploadStatus))
@@ -74,7 +74,7 @@ func (s *server) media(w http.ResponseWriter, r *http.Request, user accounts.Use
 	header.Set("Content-Type", contentType)
 	header.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": m.Name}))
 	header.Set("Content-Security-Policy", "sandbox")
-	header.Set("Cache-Control", "private, max-age=86400")
+	header.Set("Cache-Control", s.keep(it, "private, max-age=86400"))
 	return serve(w, r, store.MediaPath(it, m))
 }
 
@@ -98,8 +98,16 @@ func (s *server) thumb(w http.ResponseWriter, r *http.Request, user accounts.Use
 		}
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", s.keep(it, "private, max-age=31536000, immutable"))
 	return serve(w, r, path)
+}
+
+// keep is the caching rule of a file; a hidden one leaves no copy in the browser.
+func (s *server) keep(it *store.Item, rule string) string {
+	if s.Store.IsHidden(it.User, it.State.Private, it.Tags) {
+		return "no-store"
+	}
+	return rule
 }
 
 func (s *server) startUpload(w http.ResponseWriter, r *http.Request, user accounts.User) error {
@@ -109,6 +117,9 @@ func (s *server) startUpload(w http.ResponseWriter, r *http.Request, user accoun
 		Size   int64  `json:"size"`
 	}
 	if err := read(w, r, &body, maxBody); err != nil {
+		return err
+	}
+	if err := s.allowed(r, user.ID, body.ItemID); err != nil {
 		return err
 	}
 	up, err := s.Uploads.Create(user.ID, body.ItemID, body.Name, body.Size)
@@ -150,7 +161,7 @@ func (s *server) uploadPiece(w http.ResponseWriter, r *http.Request, user accoun
 		if err := s.Jobs.Retag(user.ID, it.ID); err != nil {
 			return err
 		}
-		answer["item"] = s.Jobs.View(it)
+		answer["item"] = s.shown(it, s.unlocked(r, user.ID))
 	}
 	return reply(w, http.StatusOK, answer)
 }

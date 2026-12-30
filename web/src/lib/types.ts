@@ -36,6 +36,9 @@ export interface Item {
   media: Media[];
   jobs: Job[];
   needsBrowser: boolean;
+  /** The item's own mark. `hidden` is also true because of a private tag. */
+  private?: boolean;
+  hidden?: boolean;
   match?: { field: 'title' | 'tag' | 'file' | 'text'; line: string };
   existing?: boolean;
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,24 +24,24 @@ func (s *server) now() time.Time { return time.Now().UTC().Truncate(time.Second)
 func (s *server) itemRoutes() {
 	s.route("GET", "/items", s.signed(s.list))
 	s.route("POST", "/items", s.signed(s.create))
-	s.route("GET", "/items/{id}", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+	s.route("GET", "/items/{id}", s.guarded("id", s.withItem(func(r *http.Request, user string) (*store.Item, error) {
 		return s.Store.Get(user, r.PathValue("id"))
 	})))
-	s.route("PATCH", "/items/{id}", s.signed(s.patch))
-	s.route("DELETE", "/items/{id}", s.signed(s.remove))
-	s.route("POST", "/items/{id}/restore", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+	s.route("PATCH", "/items/{id}", s.guarded("id", s.patch))
+	s.route("DELETE", "/items/{id}", s.guarded("id", s.remove))
+	s.route("POST", "/items/{id}/restore", s.guarded("id", s.withItem(func(r *http.Request, user string) (*store.Item, error) {
 		defer s.tagsChanged(user)
 		return s.Store.Restore(user, r.PathValue("id"))
 	})))
-	s.route("POST", "/items/{id}/fetch", s.signed(s.fetch))
-	s.route("DELETE", "/items/{id}/media/{mid}", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+	s.route("POST", "/items/{id}/fetch", s.guarded("id", s.fetch))
+	s.route("DELETE", "/items/{id}/media/{mid}", s.guarded("id", s.withItem(func(r *http.Request, user string) (*store.Item, error) {
 		return s.changeMedia(r, user, func(it *store.Item, id string) bool { return it.RemoveMedia(id, s.now()) })
 	})))
-	s.route("POST", "/items/{id}/media/{mid}/restore", s.signed(s.withItem(func(r *http.Request, user string) (*store.Item, error) {
+	s.route("POST", "/items/{id}/media/{mid}/restore", s.guarded("id", s.withItem(func(r *http.Request, user string) (*store.Item, error) {
 		return s.changeMedia(r, user, (*store.Item).RestoreMedia)
 	})))
-	s.route("DELETE", "/trash", s.signed(func(w http.ResponseWriter, _ *http.Request, user accounts.User) error {
-		if err := s.Store.EmptyTrash(user.ID); err != nil {
+	s.route("DELETE", "/trash", s.signed(func(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+		if err := s.Store.EmptyTrash(user.ID, s.trashShow(r, user.ID)); err != nil {
 			return err
 		}
 		return reply(w, http.StatusOK, nil)
@@ -48,8 +49,12 @@ func (s *server) itemRoutes() {
 	s.route("POST", "/share", s.share)
 	s.mux.HandleFunc("POST /share", s.share)
 
-	s.route("GET", "/tags", s.signed(func(w http.ResponseWriter, _ *http.Request, user accounts.User) error {
-		tags, err := s.Store.Tags(user.ID)
+	s.route("GET", "/tags", s.signed(func(w http.ResponseWriter, r *http.Request, user accounts.User) error {
+		show, err := s.show(r, user.ID)
+		if err != nil {
+			return err
+		}
+		tags, err := s.Store.Tags(user.ID, show)
 		if err != nil {
 			return err
 		}
@@ -58,12 +63,27 @@ func (s *server) itemRoutes() {
 	// {name...} so that any tag name can be addressed
 	s.route("PATCH", "/tags/{name...}", s.signed(s.renameTag))
 	s.route("DELETE", "/tags/{name...}", s.signed(func(w http.ResponseWriter, r *http.Request, user accounts.User) error {
-		defer s.tagsChanged(user.ID)
-		if err := s.Store.RenameTag(user.ID, r.PathValue("name"), ""); err != nil {
-			return err
-		}
-		return reply(w, http.StatusOK, nil)
+		return s.changeTag(w, r, user, "")
 	}))
+}
+
+// show reads which items a list is asked for: the open ones, or with private=1 the hidden ones.
+func (s *server) show(r *http.Request, user string) (store.Show, error) {
+	if r.URL.Query().Get("private") != "1" {
+		return store.NotHidden, nil
+	}
+	if !s.unlocked(r, user) {
+		return store.NotHidden, errLocked
+	}
+	return store.OnlyHidden, nil
+}
+
+// trashShow: hidden items in Trash are only seen, and only deleted, while unlocked.
+func (s *server) trashShow(r *http.Request, user string) store.Show {
+	if s.unlocked(r, user) {
+		return store.Everything
+	}
+	return store.NotHidden
 }
 
 func (s *server) tagsChanged(user string) { s.Events.Publish(user, "tags", struct{}{}) }
@@ -99,6 +119,13 @@ type page struct {
 func (s *server) list(w http.ResponseWriter, r *http.Request, user accounts.User) error {
 	query := r.URL.Query()
 	filter := store.Filter{Kind: query.Get("kind"), Tag: query.Get("tag"), Trash: query.Get("trash") == "1"}
+	var err error
+	if filter.Show, err = s.show(r, user.ID); err != nil {
+		return err
+	}
+	if filter.Trash {
+		filter.Show = s.trashShow(r, user.ID)
+	}
 	limit, err := strconv.Atoi(query.Get("limit"))
 	if err != nil || limit <= 0 {
 		limit = defaultPage
@@ -121,7 +148,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request, user accounts.User
 		return err
 	}
 	for i := range result.Items {
-		s.Jobs.Decorate(&result.Items[i])
+		s.Jobs.Decorate(user.ID, &result.Items[i])
 	}
 	if end := offset + len(result.Items); end < result.Total && len(result.Items) > 0 {
 		next := strconv.Itoa(end)
@@ -174,11 +201,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request, user accounts.Us
 	if err != nil {
 		return err
 	}
-	return s.saved(w, it, existing)
+	return s.saved(w, it, existing, s.unlocked(r, user.ID))
 }
 
-func (s *server) saved(w http.ResponseWriter, it *store.Item, existing bool) error {
-	view := s.Jobs.View(it)
+func (s *server) saved(w http.ResponseWriter, it *store.Item, existing, open bool) error {
+	view := s.shown(it, open)
 	view.Existing = existing
 	if existing {
 		return reply(w, http.StatusOK, view)
@@ -268,9 +295,38 @@ func (s *server) renameTag(w http.ResponseWriter, r *http.Request, user accounts
 	if store.NormalTag(body.Name) == "" {
 		return store.ErrBadTag
 	}
+	return s.changeTag(w, r, user, body.Name)
+}
+
+// changeTag renames a tag, or deletes it if the new name is empty. Its items
+// never stop being hidden by this: the mark moves to the new name, or to the items.
+func (s *server) changeTag(w http.ResponseWriter, r *http.Request, user accounts.User, name string) error {
+	old, target := store.NormalTag(r.PathValue("name")), store.NormalTag(name)
+	private := old != target && slices.Contains(s.Accounts.PrivateTags(user.ID), old)
+	if private && !s.unlocked(r, user.ID) {
+		return errLocked
+	}
+	if private {
+		var err error
+		if target != "" {
+			err = s.Accounts.SetPrivateTag(user.ID, target, true)
+		} else {
+			err = s.Store.SetPrivateByTag(user.ID, old)
+		}
+		if err != nil {
+			return err
+		}
+		defer s.privateChanged(user.ID)
+	}
 	defer s.tagsChanged(user.ID)
-	if err := s.Store.RenameTag(user.ID, r.PathValue("name"), body.Name); err != nil {
+	// a private tag may have no items
+	if err := s.Store.RenameTag(user.ID, old, name); err != nil && !(private && errors.Is(err, store.ErrNotFound)) {
 		return err
+	}
+	if private {
+		if err := s.Accounts.SetPrivateTag(user.ID, old, false); err != nil {
+			return err
+		}
 	}
 	return reply(w, http.StatusOK, nil)
 }

@@ -1,4 +1,4 @@
-import { card, expect, MP4, paste, REAL, signIn, test, toast, unique } from './fixtures';
+import { card, expect, MP4, open, paste, REAL, signIn, test, toast, unique } from './fixtures';
 
 const address = (word = 'page') => process.env.KEEPIT_SAVE_URL ?? `https://example.com/${word}-${unique()}`;
 
@@ -51,7 +51,7 @@ test('an uploaded video plays from the server', async ({ page, api }) => {
   const item = await api.note(title);
   await api.attach(item.id, 'clip.mp4', MP4);
   await signIn(page);
-  await card(page, title).click();
+  await open(page, title);
   const video = page.locator('.stage video');
   await expect(video).toHaveAttribute('src', /\/media\//);
   await video.evaluate((v: HTMLVideoElement) => ((v.muted = true), v.play()));
@@ -65,7 +65,7 @@ test('a failed part shows the reason and Try again', async ({ page, mock }) => {
   const failed = card(page, 'Sample page saved from');
   await expect(failed.locator('.alert')).toHaveText('The video could not be downloaded.', { timeout: 10000 });
   await expect(toast(page)).toContainText('Only partly saved.');
-  await failed.click();
+  await open(page, 'Sample page saved from');
   await expect(page.locator('.alert')).toContainText('The video could not be downloaded.');
   await page.locator('.alert').getByRole('button', { name: 'Try again' }).click();
   await expect(page.locator('.stage video')).toBeVisible({ timeout: 10000 });
@@ -78,7 +78,7 @@ test('a site that blocks servers explains the Save to KeepIt button', async ({ p
   await paste(page, address('blocked'));
   const blocked = card(page, 'blocked-');
   await expect(blocked.locator('.alert')).toContainText('blocks servers', { timeout: 10000 });
-  await blocked.click();
+  await open(page, 'blocked-');
   await expect(page.locator('.alert', { hasText: 'bookmark' })).toContainText('click your Save to KeepIt bookmark');
 });
 
@@ -119,7 +119,7 @@ test('cards stay where they are when one changes, and the place is kept on Back'
   await expect(card(page, 'Changed, and now')).toBeVisible();
   expect(await places()).toEqual(before);
   await page.evaluate(() => window.scrollTo(0, 300));
-  await page.locator('.card').nth(14).click();
+  await page.locator('.card .open').nth(14).click({ position: { x: 20, y: 20 } });
   await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
   const y = await page.evaluate(() => window.scrollY);
   expect(y).toBe(0);

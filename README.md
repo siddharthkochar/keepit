@@ -49,6 +49,8 @@ an app on a phone, and its entry in the share menu, need `https`.
 - **Save:** paste a link into the box at the top, or share it to KeepIt from the phone.
 - **Sites that block servers (Reddit):** drag "Save to KeepIt" from Settings to the bookmarks bar, open the page and click it.
 - **Automatic tags:** the type and the site are always added. For topics, choose Gemini or an OpenAI-compatible service in Settings.
+- **Private items:** choose "Make private" in the menu of an item or of a tag. They leave the lists, search and tags, and open with a PIN
+  under Settings, Private. The PIN protects the app; the files on the drive are not encrypted.
 - **Edits are safe:** fetching again never replaces a title, text or tag you changed, and never brings back what you removed.
 
 ## Copy items from Karakeep

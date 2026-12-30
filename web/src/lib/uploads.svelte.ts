@@ -1,8 +1,9 @@
 // Uploads go on while the user moves around the app.
 import { get, post, request } from './api';
 import { editorFor } from './editor.svelte';
-import { list } from './list.svelte';
+import { list, place } from './list.svelte';
 import { readJson, writeJson } from './store';
+import { privacy } from './private.svelte';
 import { toasts } from './toast.svelte';
 import { upload, type UploadApi } from './upload';
 
@@ -76,7 +77,12 @@ class Uploads {
         onProgress: (sent) => this.#update(key, { sent }),
       });
       writeJson(memory, null);
-      const editor = editorFor(itemId, list.userId, (i) => list.apply(i));
+      if (item?.hidden && !privacy.unlocked) {
+        // Locked meanwhile: the file is saved, but the answer shows nothing.
+        this.all = this.all.filter((x) => x.key !== key);
+        return;
+      }
+      const editor = editorFor(itemId, list.userId, (i) => place(i));
       if (item) editor.take(item);
       else await editor.load();
       this.all = this.all.filter((x) => x.key !== key);

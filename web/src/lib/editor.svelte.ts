@@ -251,6 +251,16 @@ export class Editor {
     });
   }
 
+  /** Tags added to many items at once: the caller reports a failure. */
+  addTags(names: string[]): Promise<void> {
+    return this.#enqueue(async () => {
+      await this.#write((item) => {
+        const tags = names.reduce((all, add) => applyTags(all, { add }), item.tags);
+        return tags === item.tags ? null : { tags };
+      });
+    });
+  }
+
   reorder(ids: string[]): Promise<void> {
     this.order = ids;
     return this.#enqueue(async () => {
@@ -325,6 +335,7 @@ export function editorFor(id: string, userId: string, changed: (item: Item) => v
 
 export const openEditor = (id: string) => editors.get(id);
 export const allEditors = () => [...editors.values()];
+export const forgetEditor = (id: string) => editors.delete(id);
 export const forgetEditors = () => editors.clear();
 
 const prefix = (userId: string) => `keepit.draft.${userId}.`;

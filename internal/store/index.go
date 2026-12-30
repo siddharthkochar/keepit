@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS items(
 CREATE INDEX IF NOT EXISTS items_list ON items(user, trashed, created DESC, id DESC);
 CREATE INDEX IF NOT EXISTS items_url ON items(user, urlkey);
 CREATE TABLE IF NOT EXISTS item_tags(id TEXT NOT NULL, user TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(id, tag));
-CREATE INDEX IF NOT EXISTS item_tags_user ON item_tags(user, tag);`
+CREATE INDEX IF NOT EXISTS item_tags_user ON item_tags(user, tag);
+CREATE TABLE IF NOT EXISTS item_private(id TEXT PRIMARY KEY);`
 
 func openIndex(path string) (*sql.DB, bool, error) {
 	_, statErr := os.Stat(path)
@@ -82,11 +83,22 @@ func (s *Store) index(it *Item) error {
 			return err
 		}
 	}
+	if _, err := tx.Exec("DELETE FROM item_private WHERE id = ?", it.ID); err != nil {
+		return err
+	}
+	if it.State.Private {
+		if _, err := tx.Exec("INSERT INTO item_private VALUES(?)", it.ID); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
 func (s *Store) unindex(id string) error {
 	if _, err := s.db.Exec("DELETE FROM item_tags WHERE id = ?", id); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("DELETE FROM item_private WHERE id = ?", id); err != nil {
 		return err
 	}
 	_, err := s.db.Exec("DELETE FROM items WHERE id = ?", id)
@@ -117,9 +129,10 @@ type Filter struct {
 	Kind  string
 	Tag   string
 	Trash bool
+	Show  Show
 }
 
-func (f Filter) where(user string) (string, []any) {
+func (s *Store) where(user string, f Filter) (string, []any) {
 	where, args := "user = ?", []any{user}
 	if f.Trash {
 		where += " AND trashed > 0"
@@ -131,6 +144,13 @@ func (f Filter) where(user string) (string, []any) {
 	}
 	if f.Tag != "" {
 		where, args = where+" AND id IN (SELECT id FROM item_tags WHERE user = ? AND tag = ?)", append(args, user, f.Tag)
+	}
+	if f.Show != Everything {
+		rule, more := s.hiddenRule(user)
+		if f.Show == NotHidden {
+			rule = "NOT " + rule
+		}
+		where, args = where+" AND "+rule, append(args, more...)
 	}
 	return where, args
 }
@@ -157,7 +177,7 @@ func scanDocs(rows *sql.Rows, err error) ([]View, error) {
 
 // List returns one page, newest first, and the number of matching items.
 func (s *Store) List(user string, f Filter, offset, limit int) ([]View, int, error) {
-	where, args := f.where(user)
+	where, args := s.where(user, f)
 	var total int
 	if err := s.db.QueryRow("SELECT count(*) FROM items WHERE "+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -169,7 +189,7 @@ func (s *Store) List(user string, f Filter, offset, limit int) ([]View, int, err
 
 // Pick filters an ordered list of search results and returns one page of it.
 func (s *Store) Pick(user string, f Filter, ordered []string, offset, limit int) ([]View, int, error) {
-	where, args := f.where(user)
+	where, args := s.where(user, f)
 	refs, err := s.ids("SELECT user, id FROM items WHERE "+where, args...)
 	if err != nil {
 		return nil, 0, err
@@ -200,9 +220,11 @@ type TagCount struct {
 	Count int    `json:"count"`
 }
 
-func (s *Store) Tags(user string) ([]TagCount, error) {
-	rows, err := s.db.Query(`SELECT t.tag, count(*) FROM item_tags t JOIN items i ON i.id = t.id
-		WHERE t.user = ? AND i.trashed = 0 GROUP BY t.tag ORDER BY count(*) DESC, t.tag`, user)
+// Tags counts the tags of the items that may be shown.
+func (s *Store) Tags(user string, show Show) ([]TagCount, error) {
+	where, args := s.where(user, Filter{Show: show})
+	rows, err := s.db.Query("SELECT tag, count(*) FROM item_tags WHERE id IN (SELECT id FROM items WHERE "+where+
+		") GROUP BY tag ORDER BY count(*) DESC, tag", args...)
 	if err != nil {
 		return nil, err
 	}

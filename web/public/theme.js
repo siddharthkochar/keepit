@@ -9,7 +9,7 @@
     var on = choice === 'dark' || (choice !== 'light' && dark.matches);
     document.documentElement.dataset.t = on ? 'dark' : '';
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = on ? '#11181d' : '#eef1f3';
+    if (meta) meta.content = on ? '#151515' : '#f5f5f5';
   }
   dark.addEventListener('change', apply);
   window.keepitTheme = function (choice) {

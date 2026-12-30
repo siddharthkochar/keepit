@@ -34,6 +34,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, user accounts.Us
 			if !open {
 				return nil
 			}
+			event = s.forStream(r, user.ID, event)
 			_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.Name, event.Data)
 		case <-ping.C:
 			_, err = fmt.Fprint(w, ": ping\n\n")

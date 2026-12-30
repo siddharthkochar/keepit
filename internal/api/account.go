@@ -128,14 +128,18 @@ func (s *server) password(w http.ResponseWriter, r *http.Request, user accounts.
 		session = c.Value
 	}
 	err := s.Accounts.ChangePassword(user, body.Old, body.New, session)
-	if errors.Is(err, accounts.ErrWrongPassword) {
-		// not 401: the user is signed in, only the old password is wrong
-		return apiError{http.StatusBadRequest, "wrong_password", "The current password is not right."}
-	}
 	if err != nil {
-		return err
+		return notSignedOut(err)
 	}
 	return reply(w, http.StatusOK, nil)
+}
+
+// notSignedOut avoids 401 for a wrong password of someone who is signed in.
+func notSignedOut(err error) error {
+	if errors.Is(err, accounts.ErrWrongPassword) {
+		return apiError{http.StatusBadRequest, "wrong_password", "The current password is not right."}
+	}
+	return err
 }
 
 func (s *server) newToken(w http.ResponseWriter, r *http.Request, user accounts.User) error {

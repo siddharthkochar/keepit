@@ -41,8 +41,9 @@ func (s *Store) DeleteForever(user, id string) error {
 	return s.Delete(user, id)
 }
 
-func (s *Store) EmptyTrash(user string) error {
-	ids, err := s.ids("SELECT user, id FROM items WHERE user = ? AND trashed > 0", user)
+func (s *Store) EmptyTrash(user string, show Show) error {
+	where, args := s.where(user, Filter{Trash: true, Show: show})
+	ids, err := s.ids("SELECT user, id FROM items WHERE "+where, args...)
 	if err != nil {
 		return err
 	}

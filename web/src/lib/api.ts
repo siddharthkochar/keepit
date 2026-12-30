@@ -16,6 +16,12 @@ export function whenSignedOut(fn: () => void) {
   onSignedOut = fn;
 }
 
+let onLocked: () => void = () => {};
+/** Something private was asked for while it is locked. */
+export function whenLocked(fn: () => void) {
+  onLocked = fn;
+}
+
 export interface Options {
   body?: unknown;
   raw?: Blob;
@@ -45,6 +51,7 @@ export async function request<T = any>(method: string, path: string, opts: Optio
   const data: any = type.includes('json') ? await res.json().catch(() => null) : null;
   if (!res.ok) {
     if (res.status === 401 && path !== '/login' && path !== '/clip') onSignedOut();
+    if (data?.error?.code === 'locked') onLocked();
     const fallback = res.status === 413 ? 'This is too big.' : res.status >= 500 ? 'KeepIt had a problem. Try again.' : 'That did not work.';
     throw new ApiError(res.status, data?.error?.code ?? '', data?.error?.message || fallback, data);
   }

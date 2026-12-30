@@ -42,6 +42,9 @@ export class List {
   #watch = new Set<string>(); // saved in this visit and still downloading
   onOpen: (id: string) => void = () => {};
 
+  /** With `onlyPrivate` it holds the private items, and nothing of it is kept in the browser. */
+  constructor(readonly onlyPrivate = false) {}
+
   get #home() {
     return this.kind === 'all' && !this.tag && !this.q;
   }
@@ -57,6 +60,13 @@ export class List {
       this.loaded = true;
     }
     this.#restorePending();
+    await Promise.all([this.reload(), this.loadTags()]);
+  }
+
+  /** Starts the private list, once it is unlocked. */
+  async open(userId: string) {
+    this.reset();
+    this.userId = userId;
     await Promise.all([this.reload(), this.loadTags()]);
   }
 
@@ -83,6 +93,7 @@ export class List {
     if (this.tag) p.set('tag', this.tag);
     if (this.q) p.set('q', this.q);
     if (cursor) p.set('cursor', cursor);
+    if (this.onlyPrivate) p.set('private', '1');
     p.set('limit', String(LIMIT));
     return `/items?${p}`;
   }
@@ -184,11 +195,11 @@ export class List {
   }
 
   #matches(item: Item) {
-    return !item.trashedAt && (this.kind === 'all' || item.kind === this.kind) && (!this.tag || item.tags.includes(this.tag));
+    return !item.trashedAt && !!item.hidden === this.onlyPrivate && (this.kind === 'all' || item.kind === this.kind) && (!this.tag || item.tags.includes(this.tag));
   }
 
   #remember() {
-    if (!this.#home || this.shownQ || !this.userId) return;
+    if (this.onlyPrivate || !this.#home || this.shownQ || !this.userId) return;
     writeSnapshot(() => ({
       userId: this.userId,
       items: this.cards.filter((c) => !c.pending).slice(0, 120).map(({ key, pending, match, ...item }) => item),
@@ -198,8 +209,12 @@ export class List {
   }
 
   async loadTags() {
+    const userId = this.userId;
+    if (!userId) return;
     try {
-      this.tags = await get<TagCount[]>('/tags');
+      const tags = await get<TagCount[]>(this.onlyPrivate ? '/tags?private=1' : '/tags');
+      if (userId !== this.userId) return;
+      this.tags = tags;
       this.#remember();
     } catch {
       // keep the last known tags
@@ -214,14 +229,16 @@ export class List {
   // ----- live changes -----
 
   apply(item: Item) {
+    if (!this.userId) return;
     const i = this.cards.findIndex((c) => c.id === item.id);
-    if (item.trashedAt) {
+    // A late message must not undo something newer, for example bring back an old delete after Undo.
+    if (i >= 0 && item.version < this.cards[i].version) return;
+    if (item.trashedAt || !!item.hidden !== this.onlyPrivate) {
       if (i >= 0) this.remove(item.id);
       return;
     }
     if (i >= 0) {
       const old = this.cards[i];
-      if (item.version < old.version) return;
       this.cards = this.cards.with(i, { ...toCard(item, old.key), match: old.match });
     } else {
       const waiting = this.cards.find((c) => c.pending && c.pending.url === item.url);
@@ -253,6 +270,7 @@ export class List {
   /** Brings back a card after Undo. */
   put(item: Item) {
     if (this.cards.some((c) => c.id === item.id)) return this.apply(item);
+    if (!this.userId || !!item.hidden !== this.onlyPrivate) return;
     if (this.q) return void this.reload();
     this.#insert(item);
     this.#remember();
@@ -309,6 +327,10 @@ export class List {
       this.#storePending(url, false);
       if (item.existing) {
         this.cards = this.cards.filter((c) => c.key !== key);
+        if (item.hidden) {
+          toasts.show('You already saved this link. It is private.', 'Open Private', () => (location.hash = '#/private'));
+          return;
+        }
         this.apply(item);
         toasts.show('You already saved this link', 'Open it', () => this.onOpen('again:' + item.id));
         return;
@@ -370,3 +392,10 @@ export class List {
 }
 
 export const list = new List();
+export const privateList = new List(true);
+
+/** Puts a changed item where it belongs, and takes it out of the other list. */
+export function place(item: Item) {
+  list.apply(item);
+  privateList.apply(item);
+}

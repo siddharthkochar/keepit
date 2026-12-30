@@ -65,6 +65,9 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       items: [],
       uploads: new Map(),
       tokens: [],
+      pin: '',
+      privateTags: [],
+      unlocked: new Set(),
       timers: new Set(),
       stepMs: options.stepMs ?? stepMs,
       settings: {
@@ -122,25 +125,32 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     return item;
   }
 
+  const isHidden = (item) => !!item.private || item.tags.some((t) => db.privateTags.includes(t));
+
   function view(item, short = false) {
     return {
       ...item,
+      hidden: isHidden(item),
       owner: undefined,
       text: short ? item.text.slice(0, 300) : item.text,
       tags: [...item.tags],
       jobs: item.jobs.map((j) => ({ ...j })),
       media: item.media
         .filter((m) => !m.removed)
-        .map(({ data, removed, ...m }) => ({
+        .map(({ data, removed, noThumb, ...m }) => ({
           ...m,
           url: `/media/${item.id}/${m.id}`,
-          thumb: m.type === 'file' ? '' : `/thumb/${item.id}/${m.id}`,
+          thumb: m.type === 'file' || noThumb ? '' : `/thumb/${item.id}/${m.id}`,
         })),
     };
   }
 
   function send(userId, event, data) {
-    for (const c of clients) if (c.userId === userId) c.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    for (const c of clients) {
+      if (c.userId !== userId) continue;
+      const secret = event === 'item' && data.hidden && !db.unlocked.has(c.sid);
+      c.res.write(`event: ${secret ? 'removed' : event}\ndata: ${JSON.stringify(secret ? { id: data.id } : data)}\n\n`);
+    }
   }
   function changed(item) {
     item.version++;
@@ -258,19 +268,20 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     }
   }
 
-  function tagCounts(user) {
+  function tagCounts(user, hidden) {
     const n = new Map();
-    for (const i of db.items) if (i.owner === user.id && !i.trashedAt) for (const t of i.tags) n.set(t, (n.get(t) ?? 0) + 1);
+    for (const i of db.items) if (i.owner === user.id && !i.trashedAt && isHidden(i) === hidden) for (const t of i.tags) n.set(t, (n.get(t) ?? 0) + 1);
     return [...n].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
-  function listItems(user, p) {
+  function listItems(user, p, open) {
     const trash = p.get('trash') === '1';
     const q = (p.get('q') ?? '').toLowerCase().trim();
     let found = db.items.filter(
       (i) =>
         i.owner === user.id &&
         !!i.trashedAt === trash &&
+        (trash ? open || !isHidden(i) : isHidden(i) === (p.get('private') === '1')) &&
         (!p.get('kind') || i.kind === p.get('kind')) &&
         (!p.get('tag') || i.tags.includes(p.get('tag'))),
     );
@@ -366,6 +377,14 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     if (path === '/__test/reset') reset(body);
     else if (path === '/__test/seed') seed(db.users[0], body.count, body.prefix, body.tags);
     else if (path === '/__test/demo') seedDemo();
+    else if (path === '/__test/item') {
+      // An item in a state the API cannot make, for example a video without a small picture.
+      const { files = [], ...fields } = body;
+      const made = files.map((f) => media(f.type, f.name, f.mime, f.type === 'video' ? MP4 : Buffer.from(f.name), { noThumb: f.noThumb }));
+      const item = makeItem({ owner: db.users[0].id, kind: 'note', ...fields, media: made });
+      send(item.owner, 'item', view(item));
+      return json(res, 200, view(item));
+    }
     else if (path === '/__test/config') {
       for (const k of ['stepMs', 'failUploads', 'delays', 'fail', 'chunkSize']) if (body[k] !== undefined) db[k] = body[k];
     } else if (path === '/__test/drop-events') for (const c of clients) c.res.destroy();
@@ -477,20 +496,48 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     if (is('GET', '/events')) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
       res.write('retry: 500\n\n');
-      const client = { res, userId: user.id };
+      const client = { res, userId: user.id, sid };
       clients.add(client);
       req.on('close', () => clients.delete(client));
       return;
     }
 
+    const open = !bearer && db.unlocked.has(sid);
+    const locked = () => new Fail(403, 'locked', 'This is private. Open your private items with your PIN first.');
+    const needPin = () => {
+      if (!db.pin) throw new Fail(409, 'no_pin', 'Choose a PIN for your private items first.');
+    };
+    if (query.get('private') === '1' && !open) throw locked();
+    if (a === 'private') {
+      if (b === 'pin') {
+        const { pin, password } = await body();
+        if (!/^\d{4,12}$/.test(pin)) throw new Fail(400, 'bad_pin', 'Choose a PIN of 4 to 12 digits.');
+        if (db.pin && password !== user.password) throw new Fail(400, 'wrong_password', 'The current password is not right.');
+        db.pin = pin;
+        db.unlocked.clear();
+      } else if (b === 'unlock') {
+        if ((await body()).pin !== db.pin) throw new Fail(400, 'wrong_pin', 'The PIN is wrong.');
+        db.unlocked.add(sid);
+      } else if (b === 'lock') db.unlocked.delete(sid);
+      else if (b === 'tags') {
+        if (method === 'PUT') needPin();
+        else if (!open) throw locked();
+        db.privateTags = db.privateTags.filter((t) => t !== c);
+        if (method === 'PUT') db.privateTags.push(c);
+      }
+      if (method !== 'GET' && b !== 'keep') send(user.id, 'private', {});
+      const now_ = db.unlocked.has(sid);
+      return json(res, 200, { pinSet: !!db.pin, unlocked: now_, tags: now_ ? db.privateTags : [] });
+    }
+
     if (a === 'items') {
-      if (!b && method === 'GET') return json(res, 200, listItems(user, query));
+      if (!b && method === 'GET') return json(res, 200, listItems(user, query, open));
       if (!b && method === 'POST') {
         const data = await body();
         if (data.url !== undefined) {
           if (!/^https?:\/\//i.test(data.url) || data.url.includes('refuse')) throw new Fail(400, 'bad_url', 'This address cannot be saved.');
           const { item, existing } = saveUrl(user, data.url);
-          return json(res, existing ? 200 : 201, existing ? { ...view(item), existing: true } : view(item));
+          return json(res, existing ? 200 : 201, existing ? { ...(isHidden(item) && !open ? { id: item.id, tags: [], media: [], jobs: [], hidden: true } : view(item)), existing: true } : view(item));
         }
         const item = makeItem({ owner: user.id, kind: 'note', title: data.title ?? '', text: data.text ?? '', tags: data.tags ?? [] });
         send(user.id, 'item', view(item));
@@ -498,6 +545,14 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       }
       const item = db.items.find((i) => i.id === b && i.owner === user.id);
       if (!item) throw new Fail(404, 'not_found', 'This item is not here.');
+      if (isHidden(item) && !open) throw locked();
+      if (c === 'private') {
+        if (method === 'PUT') needPin();
+        item.private = method === 'PUT';
+        changed(item);
+        send(user.id, 'tags', {});
+        return json(res, 200, view(item));
+      }
       if (!c && method === 'GET') return json(res, 200, view(item));
       if (!c && method === 'PATCH') {
         const data = await body();
@@ -550,7 +605,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     }
 
     if (is('DELETE', '/trash')) {
-      for (const i of db.items.filter((x) => x.owner === user.id && x.trashedAt)) {
+      for (const i of db.items.filter((x) => x.owner === user.id && x.trashedAt && (open || !isHidden(x)))) {
         db.items.splice(db.items.indexOf(i), 1);
         send(user.id, 'removed', { id: i.id });
       }
@@ -595,7 +650,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     }
 
     if (a === 'tags') {
-      if (!b && method === 'GET') return json(res, 200, tagCounts(user));
+      if (!b && method === 'GET') return json(res, 200, tagCounts(user, query.get('private') === '1'));
       const mine = db.items.filter((i) => i.owner === user.id && i.tags.includes(b));
       const next = method === 'PATCH' ? (await body()).name : null;
       for (const i of mine) {
@@ -648,6 +703,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
         const user = db.users.find((u) => u.id === db.sessions.get(cookie(req)));
         const item = db.items.find((i) => i.id === m[2] && i.owner === user?.id);
         const file_ = item?.media.find((x) => x.id === m[3]);
+        if (file_ && isHidden(item) && !db.unlocked.has(cookie(req))) return json(res, 403, { error: { code: 'locked', message: 'This is private.' } });
         if (!file_) return json(res, 404, { error: { code: 'not_found', message: 'Not found.' } });
         if (m[1] === 'thumb') {
           // The real server makes a small picture; here a picture is its own small picture.

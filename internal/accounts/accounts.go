@@ -44,14 +44,18 @@ type User struct {
 }
 
 type Accounts struct {
-	db    *sql.DB
-	limit *limiter
+	db      *sql.DB
+	limit   *limiter
+	private private
 }
 
 // New prepares the tables in the given database (config/app.db).
 func New(db *sql.DB) (*Accounts, error) {
-	_, err := db.Exec(schema)
-	return &Accounts{db: db, limit: newLimiter()}, err
+	if _, err := db.Exec(schema); err != nil {
+		return nil, err
+	}
+	a := &Accounts{db: db, limit: newLimiter()}
+	return a, a.loadPrivate()
 }
 
 func secret() string {
@@ -176,6 +180,7 @@ func (a *Accounts) SessionUser(token string) (User, error) {
 }
 
 func (a *Accounts) EndSession(token string) error {
+	a.Lock(token)
 	_, err := a.db.Exec("DELETE FROM sessions WHERE hash = ?", digest(token))
 	return err
 }

@@ -517,10 +517,11 @@ func (m *Manager) runTags(ctx context.Context, it *store.Item) (outcome, error) 
 		return outcome{}, err
 	}
 	out := outcome{state: store.Done}
-	if settings.Tagger.Provider == "off" || (it.Title == "" && it.Text == "" && len(it.Media) == 0) {
+	// what is private is not sent to the AI service
+	if settings.Tagger.Provider == "off" || m.Store.IsHidden(it.User, it.State.Private, it.Tags) || (it.Title == "" && it.Text == "" && len(it.Media) == 0) {
 		return out, nil
 	}
-	existing, err := m.Store.Tags(it.User)
+	existing, err := m.Store.Tags(it.User, store.NotHidden)
 	if err != nil {
 		return outcome{}, err
 	}

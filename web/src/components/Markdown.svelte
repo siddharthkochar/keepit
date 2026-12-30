@@ -1,7 +1,7 @@
 <script lang="ts">
   import { parse, type Node } from '../lib/markdown';
 
-  let { source, onedit }: { source: string; onedit: () => void } = $props();
+  let { source, empty, onedit }: { source: string; empty: string; onedit: () => void } = $props();
 
   const tags = { p: 'p', ul: 'ul', ol: 'ol', li: 'li', quote: 'blockquote', em: 'em', strong: 'strong', del: 'del', a: 'a', h: 'h2', code: 'code', pre: 'pre', br: 'br', hr: 'hr' } as const;
 
@@ -31,12 +31,14 @@
     return (node: HTMLElement) => {
       node.textContent = '';
       if (value.trim()) draw(node, parse(value));
-      else node.textContent = 'Write something...';
+      else node.textContent = empty;
     };
   }
 
+  // With a mouse a click starts editing. A tap does not: it is too easy to do while scrolling.
   function click(e: MouseEvent) {
     if ((e.target as HTMLElement).closest('a') || !window.getSelection()?.isCollapsed) return;
+    if ((e as PointerEvent).pointerType === 'touch' || matchMedia('(pointer: coarse)').matches) return;
     onedit();
   }
 

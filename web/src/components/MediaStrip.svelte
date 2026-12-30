@@ -3,6 +3,7 @@
   import { size } from '../lib/format';
   import { move } from '../lib/merge';
   import { uploads, type Upload } from '../lib/uploads.svelte';
+  import Icon from './Icon.svelte';
   import { tick } from 'svelte';
   import type { Media } from '../lib/types';
 
@@ -10,10 +11,11 @@
     editor,
     media,
     waiting,
+    editing,
     selected,
     onselect,
     onadd,
-  }: { editor: Editor; media: Media[]; waiting: Upload[]; selected: string; onselect: (id: string) => void; onadd: () => void } = $props();
+  }: { editor: Editor; media: Media[]; waiting: Upload[]; editing: boolean; selected: string; onselect: (id: string) => void; onadd: () => void } = $props();
 
   const MOVE = 'application/x-keepit-media';
   const locked = $derived(!!editor.item?.trashedAt);
@@ -52,6 +54,7 @@
         data-media={m.id}
         aria-label="Show {n + 1}: {m.name}"
         aria-describedby="move-help"
+        title={m.name}
         aria-current={m.id === selected}
         draggable={!locked}
         onclick={() => onselect(m.id)}
@@ -72,8 +75,8 @@
         }}>
         {#if m.thumb}<img src={m.thumb} alt="" loading="lazy" draggable="false" />{:else}<span class="name">{m.name}</span>{/if}
       </button>
-      {#if !locked}
-        <button class="x" aria-label="Remove {n + 1}: {m.name}" onclick={() => editor.removeMedia(m.id)}>×</button>
+      {#if !locked && editing}
+        <button class="x" aria-label="Remove {n + 1}: {m.name}" title="Remove" onclick={() => editor.removeMedia(m.id)}><Icon name="close" /></button>
       {/if}
     </div>
   {/each}
@@ -90,15 +93,15 @@
     </div>
   {/each}
   {#if !locked}
-    <button class="add" onclick={onadd}>Add image, video or file<br />or drop it here</button>
+    <button class="add" aria-label="Add image, video or file" title="Add image, video or file, or drop it here" onclick={onadd}><Icon name="plus" /></button>
   {/if}
 </div>
 <span class="hide" id="move-help">Press Shift and an arrow key to move it.</span>
 <span class="hide" aria-live="polite">{said}</span>
-{#if !locked && media.length > 1 && selectedIndex >= 0}
+{#if !locked && editing && media.length > 1 && selectedIndex >= 0}
   <div class="mover">
     Move the chosen one:
-    <button class="btn" aria-label="Move earlier" disabled={selectedIndex === 0} onclick={() => place(selected, selectedIndex - 1, false)}>←</button>
-    <button class="btn" aria-label="Move later" disabled={selectedIndex === media.length - 1} onclick={() => place(selected, selectedIndex + 1, false)}>→</button>
+    <button class="btn icon-only" aria-label="Move earlier" title="Move earlier" disabled={selectedIndex === 0} onclick={() => place(selected, selectedIndex - 1, false)}><Icon name="left" /></button>
+    <button class="btn icon-only" aria-label="Move later" title="Move later" disabled={selectedIndex === media.length - 1} onclick={() => place(selected, selectedIndex + 1, false)}><Icon name="right" /></button>
   </div>
 {/if}

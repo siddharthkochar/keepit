@@ -1,4 +1,4 @@
-import { card, expect, REAL, signIn, test, toast, unique } from './fixtures';
+import { card, expect, open, REAL, settings, signIn, test, toast, unique } from './fixtures';
 import type { Page } from '@playwright/test';
 
 test('can be installed, and keeps only its own files for offline use', async ({ page, context, api, allow }) => {
@@ -11,7 +11,7 @@ test('can be installed, and keeps only its own files for offline use', async ({ 
   const item = await api.note(title);
   await signIn(page);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => null));
-  await card(page, title).click();
+  await open(page, title);
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(title);
   const kept = () =>
     page.evaluate(async () => {
@@ -63,20 +63,24 @@ test.describe('on a phone', () => {
     await signIn(page);
     await fits(page, 'grid');
     await expect(page.locator('.column')).toHaveCount(2);
-    for (const name of ['New note', 'Settings'] as const) {
-      const box = (await page.getByRole('button', { name }).boundingBox())!;
+    const bar = page.getByRole('navigation', { name: 'Main' });
+    for (const [role, name] of [['button', 'Add'], ['link', 'Settings']] as const) {
+      const box = (await bar.getByRole(role, { name }).boundingBox())!;
       expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
     }
-    await page.getByRole('button', { name: /All tags/ }).click();
+    await bar.getByRole('link', { name: 'Tags' }).click();
+    await expect(page.locator('#tags li').first()).toBeVisible();
     await fits(page, 'tags');
-    await page.getByRole('button', { name: 'Change tags' }).click();
-    await page.locator('#taglist .chip').first().click();
+    await page.getByRole('button', { name: /^Change #/ }).first().click();
+    await page.getByRole('menuitem', { name: 'Rename or merge' }).click();
     await fits(page, 'tag editing');
-    await page.getByRole('button', { name: 'Close' }).click();
-    await page.locator('.card', { hasText: 'Phone' }).click();
+    await bar.getByRole('link', { name: 'Items' }).click();
+    await open(page, 'Phone');
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
     await fits(page, 'item');
-    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await settings(page);
+    await expect(page.locator('.row', { hasText: 'Automatic tags' })).toBeVisible();
     for (const [row, button] of [['bookmark', 'Show'], ['Apps', 'Manage'], ['Automatic tags', 'Change'], ['People', 'Manage']]) {
       const found = page.locator('.row', { hasText: row === 'bookmark' ? 'Save to KeepIt button' : row });
       if (await found.count()) await found.getByRole('button', { name: button }).click();
@@ -91,16 +95,15 @@ test('dark theme follows the device, and the choice is remembered', async ({ pag
   await page.emulateMedia({ colorScheme: 'dark' });
   await signIn(page);
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await expect.poll(background).toBe('rgb(17, 24, 29)');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect.poll(background).toBe('rgb(21, 21, 21)');
+  await settings(page);
   await page.getByRole('button', { name: 'Light' }).click();
-  await expect.poll(background).toBe('rgb(238, 241, 243)');
+  await expect.poll(background).toBe('rgb(245, 245, 245)');
   await page.reload();
-  await expect(page.getByRole('button', { name: /All tags/ })).toBeVisible();
-  expect(await background()).toBe('rgb(238, 241, 243)');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  expect(await background()).toBe('rgb(245, 245, 245)');
   await page.getByRole('button', { name: 'System' }).click();
-  await expect.poll(background).toBe('rgb(17, 24, 29)');
+  await expect.poll(background).toBe('rgb(21, 21, 21)');
 });
 
 test('keyboard: search, open a card, go back', async ({ page, api }) => {
@@ -110,7 +113,7 @@ test('keyboard: search, open a card, go back', async ({ page, api }) => {
   await page.locator('body').press('/');
   await expect(page.locator('#q')).toBeFocused();
   await expect(page.locator('#q')).toHaveValue('');
-  await card(page, title).focus();
+  await card(page, title).locator('.open').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(title);
   await page.getByRole('button', { name: 'Back' }).focus();
@@ -121,7 +124,7 @@ test('keyboard: search, open a card, go back', async ({ page, api }) => {
 test('the administrator settings save', async ({ page, api, mock }) => {
   test.skip(!!REAL && !mock, 'changes settings of the server');
   await signIn(page);
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await settings(page);
   await page.locator('.row', { hasText: 'Automatic tags' }).getByRole('button', { name: 'Change' }).click();
   await expect(page.getByText('the text of each new item and one of its pictures are sent')).toBeVisible();
   await page.getByLabel('Service').selectOption({ label: 'Gemini' });

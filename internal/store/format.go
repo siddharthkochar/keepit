@@ -193,5 +193,5 @@ func signature(it *Item) string {
 	if it.State.TrashedAt != nil {
 		trashed = it.State.TrashedAt.Format(time.RFC3339)
 	}
-	return hash(encodeValue([]any{it.URL, it.Title, it.Text, it.Tags, it.Media, trashed}))
+	return hash(encodeValue([]any{it.URL, it.Title, it.Text, it.Tags, it.Media, trashed, it.State.Private}))
 }

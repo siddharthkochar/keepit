@@ -1,12 +1,13 @@
-import { card, expect, ownTags, signIn, test, unique } from './fixtures';
+import { card, expect, open, ownTags, signIn, test, unique } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const textView = (page: Page) => page.getByRole('group', { name: /^Text\./ });
 const status = (page: Page) => page.locator('.saved').first();
+const done = (page: Page) => page.getByRole('button', { name: 'Done' }).click();
 
 async function openNote(page: Page, title: string) {
   await signIn(page);
-  await card(page, title).click();
+  await open(page, title);
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(title);
 }
 
@@ -14,7 +15,9 @@ test('title and text save by themselves; text is shown formatted and safely', as
   const title = `Edit ${unique()}`;
   const item = await api.note(title);
   await openNote(page, title);
-  await expect(status(page)).toContainText('click any text to change it');
+  // Nothing to say about saving before anything is changed.
+  await expect(page.locator('.info')).toContainText('Note');
+  await expect(status(page)).toHaveText('');
   await page.getByRole('textbox', { name: 'Title' }).fill(`${title} changed`);
   await page.getByRole('textbox', { name: 'Title' }).press('Enter');
   const box = page.getByRole('textbox', { name: 'Text' });
@@ -23,7 +26,7 @@ test('title and text save by themselves; text is shown formatted and safely', as
   await box.fill(source);
   await expect(status(page)).toHaveText('Saved');
   await expect.poll(async () => (await api.item(item.id)).text).toBe(source);
-  await box.blur();
+  await done(page);
   const view = textView(page);
   await expect(view.getByRole('heading', { name: 'Heading' })).toBeVisible();
   await expect(view.locator('li')).toHaveCount(2);
@@ -78,6 +81,7 @@ for (const [choice, result] of [
     await clash.getByRole('button', { name: choice }).click();
     await expect(clash).toHaveCount(0);
     await expect.poll(async () => (await api.item(item.id)).text).toBe(result);
+    await done(page);
     await expect(textView(page)).toHaveText(result);
   });
 }
@@ -104,7 +108,7 @@ test('unsaved text stays through a failed request, leaving the page and reloadin
   await page.getByRole('textbox', { name: 'Title' }).fill('Do not lose me');
   await expect(status(page)).toContainText('Not saved. Something went wrong on the server.');
   await page.getByRole('button', { name: 'Back' }).click();
-  await card(page, 'Fragile').click();
+  await open(page, 'Fragile');
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Do not lose me');
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Do not lose me');
@@ -133,13 +137,14 @@ test('tags: add with a suggestion, remove, and never lose one added elsewhere', 
   await expect.poll(async () => ownTags(await api.item(item.id))).toEqual([word, 'third']);
 });
 
-test('a new note starts empty with the cursor in the title', async ({ page, api }) => {
+test('a new note: the cursor is ready, and it is saved and listed', async ({ page, api }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'New note' }).click();
-  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Paste a link or write a note' })).toBeFocused();
   const title = `Fresh ${unique()}`;
   await page.keyboard.type(title);
-  await expect(status(page)).toHaveText('Saved');
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(card(page, title)).toBeVisible();
+  await open(page, title);
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(title);
 });

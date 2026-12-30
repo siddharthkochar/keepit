@@ -1,4 +1,4 @@
-import { card, expect, MP4, PNG, signIn, test, toast, unique } from './fixtures';
+import { card, expect, fromMore, MP4, open, PNG, signIn, test, toast, unique } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const thumbs = (page: Page) => page.locator('.strip .th');
@@ -9,7 +9,7 @@ async function openNote(page: Page, api: any, files: [string, Buffer][] = []) {
   const item = await api.note(title);
   for (const [name, data] of files) await api.attach(item.id, name, data);
   await signIn(page);
-  await card(page, title).click();
+  await open(page, title);
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(title);
   return { item, title };
 }
@@ -80,6 +80,7 @@ test('remove with Undo, and change the order by keyboard and by dragging', async
     ['c.png', PNG],
   ]);
   await expect(thumbs(page)).toHaveCount(3);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Remove 2: b.png' }).click();
   await expect(thumbs(page)).toHaveCount(2);
   await expect.poll(() => names(api, item.id)).toEqual(['a.png', 'c.png']);
@@ -116,7 +117,7 @@ test('full screen with next and previous, and download', async ({ page, api }) =
   await page.keyboard.press('Escape');
   await expect(view).toHaveCount(0);
   const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Download', exact: true }).click();
+  await fromMore(page, 'Download');
   expect((await download).suggestedFilename()).toBe('a.png');
 });
 
@@ -124,18 +125,17 @@ test('delete with Undo, then restore from Trash and delete for ever', async ({ p
   const title = `Bin ${unique()}`;
   const item = await api.note(title);
   await signIn(page);
-  await card(page, title).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await open(page, title);
+  await fromMore(page, 'Delete');
   await expect(toast(page)).toContainText('Moved to Trash');
   await expect(card(page, title)).toHaveCount(0);
   await toast(page).getByRole('button', { name: 'Undo' }).click();
   await expect(card(page, title)).toBeVisible();
 
-  await card(page, title).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await open(page, title);
+  await fromMore(page, 'Delete');
   await expect(card(page, title)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await page.locator('.row', { hasText: 'Kept for 30 days' }).getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('link', { name: 'Trash' }).click();
   await expect(page.getByRole('heading', { name: 'Trash' })).toBeVisible();
   await card(page, title).getByRole('button', { name: 'Restore' }).click();
   await expect(card(page, title)).toHaveCount(0);

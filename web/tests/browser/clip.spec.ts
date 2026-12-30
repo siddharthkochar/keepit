@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { bookmarklet } from '../../src/lib/bookmarklet';
-import { card, expect, signIn, test, unique } from './fixtures';
+import { card, expect, settings, signIn, test, unique } from './fixtures';
 
 // Another site, on its own origin. /strict cuts the link to windows it opens (Cross-Origin-Opener-Policy).
 let site: Server;
@@ -87,7 +87,7 @@ test('the clip window opened by hand explains itself', async ({ page }) => {
 
 test('Settings has the button to drag, instructions and Replace key', async ({ page, server }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await settings(page);
   await page.locator('.row', { hasText: 'Save to KeepIt button' }).getByRole('button', { name: 'Show' }).click();
   const button = page.getByRole('link', { name: 'Save to KeepIt' });
   const before = (await button.getAttribute('href'))!;

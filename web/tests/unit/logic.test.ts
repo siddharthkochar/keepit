@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bookmarklet, bookmarkletSource } from '../../src/lib/bookmarklet';
-import { arrange, columnsFor } from '../../src/lib/layout';
+import { arrange, columnsFor, estimateHeight, pictureRatio } from '../../src/lib/layout';
 import { segments } from '../../src/lib/marks';
 import { afterSave, applyOrder, applyTags, evaluate, move, normaliseTag } from '../../src/lib/merge';
 import { isUrl, shortUrl, siteOf, webLink } from '../../src/lib/url';
@@ -61,13 +61,26 @@ describe('search words', () => {
 describe('the grid', () => {
   const card = (key: string, extra: Partial<Card> = {}): Card =>
     ({ key, id: key, title: key, text: '', media: [], jobs: [], tags: [], ...extra }) as unknown as Card;
-  const cols = columnsFor(1200, false);
+  const cols = columnsFor(1200);
   const where = (columns: Card[][]) => Object.fromEntries(columns.flatMap((c, i) => c.map((x) => [x.key, i])));
 
-  it('uses the columns of the mock-up', () => {
+  it('takes as many columns as there is room for', () => {
     expect(cols.count).toBe(4);
-    expect(columnsFor(362, true).count).toBe(2);
-    expect(columnsFor(100, true).count).toBe(1);
+    expect(columnsFor(1040).count).toBe(4); // beside the sidebar on a 1366 px screen
+    expect(columnsFor(876).count).toBe(3);
+    expect(columnsFor(376).count).toBe(2);
+    expect(columnsFor(100).count).toBe(1);
+  });
+  it('gives a long card no more than its most lines', () => {
+    const tall = (title: string, text = '') => estimateHeight(card('a', { title, text, complete: true }), 250);
+    expect(tall('x'.repeat(200))).toBe(tall('x'.repeat(2000)));
+    expect(tall('t', 'word '.repeat(60))).toBe(tall('t', 'word '.repeat(600)));
+    expect(tall('t', 'a\nb\nc')).toBeGreaterThan(tall('t', 'a'));
+  });
+  it('knows the shape of a picture before it has loaded', () => {
+    expect(pictureRatio({ type: 'image', thumb: '/t', width: 400, height: 300 } as any)).toBe(0.75);
+    expect(pictureRatio({ type: 'image', thumb: '/t', width: 100, height: 900 } as any)).toBe(2);
+    expect(pictureRatio({ type: 'video', thumb: '', width: 0, height: 0 } as any)).toBe(9 / 16);
   });
   it('never moves a card to another column when cards change or more arrive', () => {
     const placed = new Map<string, number>();

@@ -142,7 +142,7 @@
       <label>Model <input bind:value={tagger.model} autocapitalize="none" /></label>
       <label>Key <input type="password" autocomplete="off" bind:value={key} placeholder={tagger.keySet ? 'A key is saved. Type to replace it.' : ''} /></label>
     {/if}
-    <div class="buttons"><button class="btn main" disabled={!!working}>Save</button></div>
+    <div class="buttons"><button class="btn" disabled={!!working}>Save</button></div>
   </form>
 {/if}
 
@@ -159,7 +159,7 @@
       </select>
     </label>
     <label>Largest size of one video, in MB <input type="number" min="1" bind:value={video.maxMB} /></label>
-    <div class="buttons"><button class="btn main" disabled={!!working}>Save</button></div>
+    <div class="buttons"><button class="btn" disabled={!!working}>Save</button></div>
   </form>
 {/if}
 
@@ -177,7 +177,6 @@
           <label class="fine">Limit in GB
             <input
               class="input"
-              style="width:90px"
               type="number"
               min="0"
               step="any"

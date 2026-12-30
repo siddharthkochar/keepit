@@ -11,7 +11,7 @@ export const MP4 = Buffer.from(/const VIDEO="data:video\/mp4;base64,([^"]+)"/.ex
 export const unique = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 /** Controls that only the stand-in server has. */
-export type Mock = (path: 'reset' | 'seed' | 'config' | 'drop-events' | 'log' | 'demo' | 'expire', body?: object) => Promise<any>;
+export type Mock = (path: 'reset' | 'seed' | 'config' | 'drop-events' | 'log' | 'demo' | 'item' | 'expire', body?: object) => Promise<any>;
 
 export class Api {
   constructor(readonly http: APIRequestContext) {}
@@ -99,7 +99,7 @@ export async function signIn(page: Page, path = '/') {
   const res = await page.request.post('/api/v1/login', { data: USER, headers: { 'X-KeepIt': '1' } });
   expect(res.ok()).toBeTruthy();
   await page.goto(path);
-  if (path === '/') await expect(page.getByRole('button', { name: /All tags/ })).toBeVisible();
+  if (path === '/') await expect(page.locator('#q')).toBeVisible();
 }
 
 export async function paste(page: Page, text: string) {
@@ -110,5 +110,13 @@ export async function paste(page: Page, text: string) {
 
 export const card = (page: Page, text: string) => page.locator('.card', { hasText: text });
 export const toast = (page: Page) => page.locator('.toast');
+/** Opens a card near its top left corner, where no tag or other button lies. */
+export const open = (page: Page, text: string) => card(page, text).locator('.open').click({ position: { x: 20, y: 20 } });
+export const settings = (page: Page) => page.getByRole('link', { name: 'Settings' }).click();
+/** Chooses an entry of the "More" menu on the item page. */
+export async function fromMore(page: Page, name: string) {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
 /** The tags without the type tag, which the real server adds to every note and the stand-in does not. */
 export const ownTags = (item: { tags: string[] }) => item.tags.filter((t) => t !== 'note');

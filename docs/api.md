@@ -15,7 +15,7 @@ Cookie requests other than GET must send `X-KeepIt: 1` (stops other sites from a
  "media":[{"id":"m1","type":"image|video|file","name":"a.mp4","mime":"video/mp4","size":1,"width":0,"height":0,
            "duration":12.3,"url":"/media/<item>/m1","thumb":"/thumb/<item>/m1"}],
  "jobs":[{"part":"text|images|video|tags","state":"waiting|running|done|failed|none","message":"","progress":0.4}],
- "needsBrowser":false}
+ "needsBrowser":false,"private":true,"hidden":true}
 ```
 
 `none` = nothing to save for that part (not an error). `needsBrowser` = the site blocks servers; use the Save button.
@@ -60,6 +60,26 @@ In lists, `text` is the first 300 characters. `version` rises on every change. `
 GET /tags -> `[{name,count}]`, most used first. PATCH /tags/{name} `{name}` renames, or merges if the new name exists.
 DELETE /tags/{name} removes it from all items.
 
+## Private items
+
+An item is hidden when it is marked private itself (`private`) or has a private tag; `hidden` is true in both cases, and both are
+left out when false. Lists, search and tags never hold hidden items, except with `private=1` on GET /items and GET /tags, which then
+hold only hidden ones. Trash holds them, and DELETE /trash deletes them, only while unlocked.
+While locked, every call that names a hidden item, its files included, answers 403 `locked`. Saving a hidden address again answers
+with an item that has only its id and `hidden`. Unlocking counts for one login session, for 15 minutes after the last
+`keep`; an API token is always locked, and a restart of the server locks. Hidden items are not sent to the AI service for tags.
+
+| Call | Meaning |
+|---|---|
+| GET /private | -> `{pinSet, unlocked, tags}`; the private tags only while unlocked. The calls below without another answer give this too |
+| POST /private/pin | `{pin,password?}` 4 to 12 digits; replacing a PIN needs the account password, and locks everywhere |
+| POST /private/unlock | `{pin}`; 400 `wrong_pin`; 429 after 5 wrong tries in 15 minutes |
+| POST /private/lock, POST /private/keep | lock now; stay open for another 15 minutes |
+| PUT, DELETE /private/tags/{name} | makes a tag private, or visible (unlocked only). 409 `no_pin` before there is a PIN |
+| PUT, DELETE /items/{id}/private | the same for one item -> item |
+
+Renaming a private tag keeps it private. Deleting it marks its items private.
+
 ## Save to KeepIt button
 
 `GET /clip` is a web page. The bookmark opens it and sends `postMessage({keepit:1,key,url,title,html})` after the page says
@@ -74,7 +94,8 @@ GET /plugins -> name, version, last check. POST /plugins/update. POST /rescan.
 
 ## Live updates
 
-GET /events is a server-sent event stream: `item` (full item), `removed` `{id}`, `tags` `{}`. The client reloads its list after
+GET /events is a server-sent event stream: `item` (full item), `removed` `{id}`, `tags` `{}`,
+`private` `{}` (locked, unlocked, or private tags changed: load the lists again). A locked session gets `removed` for a hidden item. The client reloads its list after
 a reconnect.
 
 ## Files

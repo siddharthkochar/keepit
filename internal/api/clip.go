@@ -33,5 +33,5 @@ func (s *server) clip(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return s.saved(w, it, existing)
+	return s.saved(w, it, existing, false)
 }

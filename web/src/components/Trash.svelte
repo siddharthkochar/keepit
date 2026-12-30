@@ -2,11 +2,11 @@
   import { onMount } from 'svelte';
   import { del, get, post } from '../lib/api';
   import { date } from '../lib/format';
-  import { list } from '../lib/list.svelte';
+  import { list, privateList } from '../lib/list.svelte';
   import { onLive } from '../lib/live';
-  import { go } from '../lib/session.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import { shortUrl } from '../lib/url';
+  import CardView from './Card.svelte';
+  import Columns from './Columns.svelte';
   import type { Item, Page } from '../lib/types';
 
   let items = $state.raw<Item[]>([]);
@@ -29,16 +29,17 @@
     }
   }
 
-  const thumb = (item: Item) => item.media.find((m) => m.thumb)?.thumb;
+  const cards = $derived(items.map((i) => ({ ...i, key: i.id })));
   const drop = (id: string) => (items = items.filter((i) => i.id !== id));
 
   onMount(() => {
+    window.scrollTo(0, 0);
     void load();
     return onLive((e) => {
       if (e.type === 'removed') drop(e.id);
       else if (e.type === 'item' && !e.item.trashedAt) drop(e.item.id);
       else if (e.type === 'item' && !items.some((i) => i.id === e.item.id)) items = [e.item, ...items];
-      else if (e.type === 'reconnected') void load();
+      else if (e.type === 'reconnected' || e.type === 'private') void load();
     });
   });
 
@@ -46,7 +47,9 @@
     try {
       await post(`/items/${encodeURIComponent(item.id)}/restore`);
       drop(item.id);
-      list.put({ ...item, trashedAt: null });
+      const { key, ...rest } = item as Item & { key?: string };
+      list.put({ ...rest, trashedAt: null });
+      privateList.put({ ...rest, trashedAt: null });
       list.tagsChanged();
       toasts.show('Restored');
     } catch (e) {
@@ -77,33 +80,27 @@
   }
 </script>
 
-<div class="trash-head">
-  <button class="btn" onclick={() => go('#/')}>Back</button>
+<div class="heading">
+  <h1>Trash</h1>
   <span class="sp"></span>
-  {#if items.length}<button class="btn bad" onclick={empty}>Empty Trash</button>{/if}
+  {#if items.length}<button class="btn danger" onclick={empty}>Empty Trash</button>{/if}
 </div>
-<h1>Trash</h1>
-<p class="fine">Items stay here for 30 days.</p>
+<p class="fine intro">Items stay here for 30 days.</p>
 
 {#if error}
-  <div class="empty">{error} <button class="btn" onclick={() => load()}>Try again</button></div>
+  <div class="empty"><p>{error}</p><button class="btn" onclick={() => load()}>Try again</button></div>
 {:else if !items.length && !loading}
-  <div class="empty">Trash is empty.</div>
+  <div class="empty"><p>Trash is empty.</p></div>
 {:else}
-  <div class="grid">
-    {#each items as item (item.id)}
-      <article class="card">
-        {#if thumb(item)}<span class="pic"><img src={thumb(item)} alt="" loading="lazy" /></span>{/if}
-        <span class="in">
-          <b>{item.title || (item.url ? shortUrl(item.url) : 'Untitled note')}</b>
-          <span class="meta">{item.site || 'Note'}{item.trashedAt ? ` · deleted ${date(item.trashedAt)}` : ''}</span>
-          <span class="acts">
-            <button class="btn" onclick={() => restore(item)}>Restore</button>
-            <button class="btn bad" onclick={() => forever(item)}>Delete for ever</button>
-          </span>
-        </span>
-      </article>
-    {/each}
-  </div>
+  <Columns name="trash" {cards}>
+    {#snippet card(one, width)}
+      <CardView card={one} {width}>
+        {#snippet actions()}
+          <button class="btn" onclick={() => restore(one)}>Restore</button>
+          <button class="btn danger" onclick={() => forever(one)}>Delete for ever</button>
+        {/snippet}
+      </CardView>
+    {/snippet}
+  </Columns>
 {/if}
 {#if loading}<p class="loading">Loading...</p>{:else if next}<p class="loading"><button class="btn" onclick={() => load(next)}>Show more</button></p>{/if}

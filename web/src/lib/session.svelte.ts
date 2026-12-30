@@ -2,19 +2,21 @@
 import { get, post, whenSignedOut } from './api';
 import { clearSnapshot } from './cache';
 import { editorFor, forgetDrafts, forgetEditors, openEditor, unsavedIds } from './editor.svelte';
-import { list } from './list.svelte';
+import { list, place, privateList, type KindFilter } from './list.svelte';
 import { connect, disconnect, onLive } from './live';
+import { privacy } from './private.svelte';
 import { readJson, writeJson } from './store';
 import { toasts } from './toast.svelte';
+import { addBox, menu, selection, tagBox } from './ui.svelte';
 import { uploads } from './uploads.svelte';
 import type { Status, User } from './types';
 
-export type Route = { name: 'grid' } | { name: 'item'; id: string } | { name: 'trash' } | { name: 'invite'; code: string };
+export type Route = { name: 'grid' | 'private' | 'trash' | 'tags' | 'settings' } | { name: 'item'; id: string } | { name: 'invite'; code: string };
 
 export function parseRoute(hash: string): Route {
   const [, a, b] = hash.split('/');
   if (a === 'item' && b) return { name: 'item', id: decodeURIComponent(b) };
-  if (a === 'trash') return { name: 'trash' };
+  if (a === 'private' || a === 'trash' || a === 'tags' || a === 'settings') return { name: a };
   if (a === 'invite' && b) return { name: 'invite', code: decodeURIComponent(b) };
   return { name: 'grid' };
 }
@@ -24,6 +26,19 @@ export function go(path: string) {
 }
 
 export const openItem = (id: string) => go(`#/item/${encodeURIComponent(id)}`);
+
+/** Shows the list with one type and one tag, from the top. */
+export function showFilter(kind: KindFilter, tag: string) {
+  go('#/');
+  list.setFilter(kind, tag);
+  window.scrollTo(0, 0);
+}
+
+export function showHome() {
+  go('#/');
+  list.showAll();
+  window.scrollTo(0, 0);
+}
 
 class Session {
   screen = $state<'wait' | 'setup' | 'login' | 'app'>('wait');
@@ -44,16 +59,30 @@ class Session {
     whenSignedOut(() => this.#signedOut('Please sign in again.'));
     onLive((e) => {
       if (e.type === 'item') {
-        list.apply(e.item);
+        place(e.item);
         openEditor(e.item.id)?.receive(e.item);
       } else if (e.type === 'removed') {
         list.remove(e.id);
+        privateList.remove(e.id);
         const editor = openEditor(e.id);
         if (editor) editor.gone = true;
-      } else if (e.type === 'tags') list.tagsChanged();
+      } else if (e.type === 'tags') {
+        list.tagsChanged();
+        privateList.tagsChanged();
+      } else if (e.type === 'private') {
+        void list.reload(true);
+        list.tagsChanged();
+        if (privacy.unlocked) {
+          void privateList.reload(true);
+          privateList.tagsChanged();
+        }
+        void privacy.refresh();
+      }
       else {
         void list.reload(true);
         list.tagsChanged();
+        if (privacy.unlocked) void privateList.reload(true);
+        void privacy.refresh();
         list.resend();
         if (this.route.name === 'item') void openEditor(this.route.id)?.load();
       }
@@ -94,12 +123,13 @@ class Session {
     this.screen = 'app';
     this.notice = '';
     void list.start(user.id).then(() => this.#sendDrafts(user.id));
+    privacy.start(user.id);
     connect();
   }
 
   /** Typing that could not be saved on an earlier visit. */
   #sendDrafts(userId: string) {
-    for (const id of unsavedIds(userId)) void editorFor(id, userId, (i) => list.apply(i)).load();
+    for (const id of unsavedIds(userId)) void editorFor(id, userId, place).load();
   }
 
   async signedIn(user: User) {
@@ -110,9 +140,14 @@ class Session {
 
   #forget() {
     disconnect();
+    privacy.reset();
     uploads.reset();
     forgetEditors();
     list.reset();
+    addBox.reset();
+    tagBox.target = null;
+    selection.stop();
+    menu.close();
     this.user = null;
     writeJson('keepit.user', null);
     void clearSnapshot();

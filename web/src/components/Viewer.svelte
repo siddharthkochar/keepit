@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import Icon from './Icon.svelte';
   import type { Media } from '../lib/types';
 
   let { pictures, start, onclose }: { pictures: Media[]; start: string; onclose: () => void } = $props();
@@ -34,9 +35,9 @@
   {#if picture}<img src={picture.url} alt={picture.name} />{/if}
   <div class="buttons">
     {#if pictures.length > 1}
-      <button class="btn" onclick={() => step(-1)}>Previous</button>
-      <button class="btn" onclick={() => step(1)}>Next</button>
+      <button class="btn" onclick={() => step(-1)}><Icon name="left" />Previous</button>
+      <button class="btn" onclick={() => step(1)}>Next<Icon name="right" /></button>
     {/if}
-    <button class="btn" onclick={() => dialog.close()}>Close</button>
+    <button class="btn" onclick={() => dialog.close()}><Icon name="close" />Close</button>
   </div>
 </dialog>

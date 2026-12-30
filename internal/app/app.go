@@ -120,6 +120,7 @@ func New(c Config) (*App, error) {
 
 // connect passes every change of an item on to search, the queue and open screens.
 func (a *App) connect() {
+	a.Store.PrivateTags = a.accounts.PrivateTags
 	a.Store.OnSave = func(it *store.Item, content bool) {
 		if content {
 			files := make([]string, len(it.Media))

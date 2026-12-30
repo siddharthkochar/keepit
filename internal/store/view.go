@@ -19,8 +19,11 @@ type View struct {
 	Media        []MediaView `json:"media"`
 	Jobs         []JobView   `json:"jobs"`
 	NeedsBrowser bool        `json:"needsBrowser"`
-	Existing     bool        `json:"existing,omitempty"`
-	Match        *Match      `json:"match,omitempty"`
+	// Private is the item's own mark; Hidden is also true because of a private tag.
+	Private  bool   `json:"private,omitempty"`
+	Hidden   bool   `json:"hidden,omitempty"`
+	Existing bool   `json:"existing,omitempty"`
+	Match    *Match `json:"match,omitempty"`
 }
 
 type MediaView struct {
@@ -53,7 +56,7 @@ const listTextLength = 300
 func (it *Item) View() View {
 	v := View{ID: it.ID, Version: it.State.Version, Kind: it.Kind(), URL: it.URL, Site: it.Site, Title: it.Title, Text: it.Text,
 		Tags: it.Tags, Created: it.Created, Updated: it.Updated, TrashedAt: it.State.TrashedAt, Complete: it.Complete(),
-		Media: []MediaView{}, Jobs: []JobView{}, NeedsBrowser: it.State.NeedsBrowser}
+		Media: []MediaView{}, Jobs: []JobView{}, NeedsBrowser: it.State.NeedsBrowser, Private: it.State.Private}
 	if v.Tags == nil {
 		v.Tags = []string{}
 	}

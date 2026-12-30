@@ -32,11 +32,15 @@ func hashPassword(password string) (string, error) {
 	if len(password) < 8 || len(password) > 200 {
 		return "", ErrBadPassword
 	}
+	return hashSecret(password), nil
+}
+
+func hashSecret(password string) string {
 	salt := make([]byte, 16)
 	rand.Read(salt)
 	key := argonKey(password, salt, argonTime, argonMemory, argonThreads)
 	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonTime, argonThreads,
-		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
+		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
 }
 
 func verifyPassword(encoded, password string) bool {

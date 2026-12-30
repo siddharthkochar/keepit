@@ -6,6 +6,8 @@ export type LiveEvent =
   | { type: 'item'; item: Item }
   | { type: 'removed'; id: string }
   | { type: 'tags' }
+  /** The private screen was opened or locked, or a tag became private or visible. */
+  | { type: 'private' }
   | { type: 'reconnected' };
 
 const listeners = new Set<(e: LiveEvent) => void>();
@@ -29,6 +31,7 @@ export function connect() {
   source.addEventListener('item', (e) => emit({ type: 'item', item: data(e) }));
   source.addEventListener('removed', (e) => emit({ type: 'removed', id: data(e).id }));
   source.addEventListener('tags', () => emit({ type: 'tags' }));
+  source.addEventListener('private', () => emit({ type: 'private' }));
   source.onopen = () => {
     if (lost) emit({ type: 'reconnected' });
     lost = false;

@@ -60,6 +60,7 @@ type State struct {
 	NextMedia    int             `json:"nextMedia"`
 	Parts        map[string]Part `json:"parts,omitempty"`
 	NeedsBrowser bool            `json:"needsBrowser,omitempty"`
+	Private      bool            `json:"private,omitempty"`
 	Written      Written         `json:"written"`
 }
 

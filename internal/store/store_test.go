@@ -272,7 +272,7 @@ func TestOtherUserSeesNothing(t *testing.T) {
 	if _, total, _ := s.List(other, Filter{}, 0, 10); total != 0 {
 		t.Error("listed")
 	}
-	if tags, _ := s.Tags(other); len(tags) != 0 {
+	if tags, _ := s.Tags(other, NotHidden); len(tags) != 0 {
 		t.Error("tags", tags)
 	}
 }

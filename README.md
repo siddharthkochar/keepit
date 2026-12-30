@@ -123,3 +123,7 @@ Running it again skips what is already there.
 
 Except for memory, the first number is the middle value of several tries. Screen and video times come from Chrome on a laptop.
 Rebuilding the index of 10,000 items took 134 s. Not measured: the time through a public address, and from a phone.
+
+## 🆓 Licence
+
+Free for everyone, for any purpose, with no conditions: use it, change it, share it, sell it. See [LICENSE](LICENSE) (the Unlicense).

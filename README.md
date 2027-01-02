@@ -122,18 +122,6 @@ were already there, were skipped or failed, with the reason.
 **Export:** "Download" gives a zip with one folder per item (`item.md` and its files) and `bookmarks.html`, which browsers and
 Raindrop can import. Trash is left out. Private items are included only while they are open with your PIN.
 
-## 🚚 Copy items from Karakeep
-
-Karakeep is only read. Stop KeepIt first, and use a copy of Karakeep's `db.db`:
-
-```sh
-docker compose stop
-docker compose run --rm -v /path/to/karakeep:/import:ro keepit import-karakeep /import/copy-of-db.db /import/assets <your name>
-docker compose start
-```
-
-Running it again skips what is already there.
-
 ## 💾 Backup and repair
 
 - Back up both folders. The items folder alone is enough to get every item back: each one is a folder with a readable `item.md`.
@@ -154,6 +142,7 @@ Running it again skips what is already there.
 Except for memory, the first number is the middle value of several tries. Screen and video times come from Chrome on a laptop.
 Rebuilding the index of 10,000 items took 134 s. Not measured: the time through a public address, and from a phone.
 
-## 🆓 Licence
+## 📜 Licence
 
-Free for everyone, for any purpose, with no conditions: use it, change it, share it, sell it. See [LICENSE](LICENSE) (the Unlicense).
+[GNU AGPL v3](LICENSE), version 3 only. You may use, change, share and sell KeepIt. If you give a changed version to others, or let
+others use it over a network, you must offer them its full source code under this same licence.

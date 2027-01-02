@@ -7,6 +7,7 @@
   import { session } from '../lib/session.svelte';
   import { toasts } from '../lib/toast.svelte';
   import Admin from './Admin.svelte';
+  import ImportExport from './ImportExport.svelte';
   import PinForm from './PinForm.svelte';
   import type { Me } from '../lib/types';
 
@@ -191,6 +192,8 @@
       </div>
     </div>
   </section>
+
+  <ImportExport room={me?.storageLimit ? me.storageLimit - me.storageUsed : Infinity} />
 
   <section class="group">
     <h2>Connected apps</h2>

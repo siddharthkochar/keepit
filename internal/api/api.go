@@ -18,6 +18,7 @@ import (
 	"keepit/internal/plugins"
 	"keepit/internal/search"
 	"keepit/internal/store"
+	"keepit/internal/transfer"
 	"keepit/internal/uploads"
 )
 
@@ -27,6 +28,7 @@ type Config struct {
 	Jobs      *jobs.Manager
 	Search    *search.Index
 	Uploads   *uploads.Uploads
+	Imports   *transfer.Importer
 	Events    *events.Hub
 	Tools     *plugins.Tools
 	Plugins   plugins.Set
@@ -70,6 +72,7 @@ func New(c Config) http.Handler {
 	s.shareRoutes()
 	s.sharedRoutes()
 	s.adminRoutes()
+	s.transferRoutes()
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.webRoutes()
 	return s

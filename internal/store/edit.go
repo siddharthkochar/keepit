@@ -24,6 +24,29 @@ func cleanText(text string) string {
 	return strings.TrimRight(text, "\n")
 }
 
+// JoinText puts the parts of a text below each other, leaving out empty ones.
+func JoinText(parts ...string) string {
+	kept := []string{}
+	for _, part := range parts {
+		if part = strings.TrimSpace(cleanText(part)); part != "" {
+			kept = append(kept, part)
+		}
+	}
+	return strings.Join(kept, "\n\n---\n\n")
+}
+
+// AddNote brings a note from an import to the item; one it has already is left alone.
+func (it *Item) AddNote(note string) {
+	note = JoinText(note)
+	if note == "" || strings.Contains(it.State.Note, note) {
+		return
+	}
+	it.State.Note = JoinText(it.State.Note, note)
+	if !strings.Contains(it.Text, note) {
+		it.Text = JoinText(note, it.Text)
+	}
+}
+
 func (it *Item) markEdited(field string) {
 	if it.State.Edited == nil {
 		it.State.Edited = map[string]bool{}
@@ -129,9 +152,13 @@ func (it *Item) SetRuleTags(tags []string) {
 }
 
 // ApplyText takes fetched title and text. A field the user edited is never
-// touched. With fillOnly a field that already has a value is also kept.
+// touched. With fillOnly a field that already has a value is also kept. A note
+// from an import stays above the fetched text.
 func (it *Item) ApplyText(title, text string, fillOnly bool) {
 	title, text = cleanTitle(title), cleanText(text)
+	if text != "" && it.State.Note != "" {
+		text = JoinText(it.State.Note, text)
+	}
 	if title != "" && !it.State.Edited["title"] && !(fillOnly && it.Title != "") {
 		it.Title = title
 	}

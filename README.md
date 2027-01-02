@@ -33,6 +33,7 @@ A usual bookmark app keeps the address. A usual note app keeps what you type. Ke
 - 🔎 **Search** in titles, tags, file names and full text; titles and tags are found even when only partly typed
 - 🏷️ **Automatic tags** for type and site, and for topics with Gemini or any OpenAI-compatible service, including a local one (off by default)
 - 📝 **Notes and files**: write a note, or add your own pictures, videos and documents to any item
+- 🔁 **Import and export**: bring in Google Keep notes and Raindrop.io bookmarks, and download everything as a zip
 - 📱 **Installable on a phone**, with an entry in Android's share menu
 - 👨‍👩‍👧 **Several people on one server**, each with their own items; new people join by invite link
 - ⚡ **Live progress** on each card, with the reason in plain words when something could not be saved
@@ -94,6 +95,32 @@ an app on a phone, and its entry in the share menu, need `https`.
 - **Share with a person:** choose "Share with..." in the menu of an item or of a tag, and tick the person. They find it under Shared,
   With me. Shared, By me lists everything you share, with a Stop button. The other person needs an account; invite them in Settings.
 - **Edits are safe:** fetching again never replaces a title, text or tag you changed, and never brings back what you removed.
+
+## 🔁 Import and export
+
+Both are in Settings, under "Import and export".
+
+**Get your files**
+
+- **Google Keep:** open [takeout.google.com](https://takeout.google.com), choose "Deselect all", tick only **Keep**, choose **.zip** as
+  the file type, and the largest file size offered, so that everything comes in one file. If Google still splits it, import each part;
+  a picture that is in another part than its note is not picked up.
+- **Raindrop.io:** open Settings, then Export or Backups, and download the **CSV** file.
+
+**Import:** choose the file. KeepIt tells a Keep zip from a Raindrop CSV by what is inside, and shows how many entries were added,
+were already there, were skipped or failed, with the reason.
+
+- Keep: title, text, checklists, created date, labels (as tags), links, pictures and other files. Notes in Keep's trash are skipped.
+  Archived notes are imported.
+- Raindrop: address, title, created date, tags and folder (as a tag). Your note, the excerpt and highlights stay above the text that
+  KeepIt fetches from the page. Videos are downloaded only if you tick the box. Fetching many links takes a while.
+- What you already saved is never overwritten. A link you already have only gets the tags it lacks; its Raindrop note is not added, and
+  the result says so.
+- Importing the same file again adds nothing. A note that you changed in Keep and exported again comes in as a new item.
+- A label or folder with the name of a tag you share is not shared until you say Yes. One with the name of a private tag is private.
+
+**Export:** "Download" gives a zip with one folder per item (`item.md` and its files) and `bookmarks.html`, which browsers and
+Raindrop can import. Trash is left out. Private items are included only while they are open with your PIN.
 
 ## 🚚 Copy items from Karakeep
 

@@ -57,6 +57,42 @@ func (m *Manager) SaveURL(user, address string) (*store.Item, bool, error) {
 	return it, false, m.enqueue(user, it.ID, Text, Payload{Want: everything})
 }
 
+// Import makes an item for a link brought over from another app and queues the
+// usual fetch, without the video if that is not wanted. it holds the address,
+// title, tags, date and source. An item that is there already keeps
+// its title, text, date and files; it only gets the tags it lacks.
+func (m *Manager) Import(it *store.Item, note string, video bool) (existed bool, err error) {
+	m.sends.Lock()
+	defer m.sends.Unlock()
+	found, address, site, err := m.existing(it.User, it.URL)
+	if err != nil {
+		return false, err
+	}
+	if found != nil {
+		_, err := m.Store.Update(it.User, found.ID, func(old *store.Item) error {
+			old.AddTags(it.Tags)
+			old.State.Sources = append(old.State.Sources, it.State.Sources...)
+			return nil
+		})
+		return true, err
+	}
+	it.URL, it.Site = address, site
+	it.AddNote(note)
+	if it.Title != "" {
+		it.State.Edited = map[string]bool{"title": true}
+	}
+	want := everything
+	queued(it, want)
+	if !video {
+		want = []string{Text, Images, Tags}
+		it.SetPart(Video, store.None, "")
+	}
+	if err := m.Store.Create(it); err != nil {
+		return false, err
+	}
+	return false, m.enqueue(it.User, it.ID, Text, Payload{Want: want})
+}
+
 // SaveNote makes an item without an address.
 func (m *Manager) SaveNote(user, title, text string, tags []string) (*store.Item, error) {
 	it := &store.Item{User: user, Title: title, Text: text, Tags: tags}

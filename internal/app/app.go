@@ -20,6 +20,7 @@ import (
 	"keepit/internal/plugins"
 	"keepit/internal/search"
 	"keepit/internal/store"
+	"keepit/internal/transfer"
 	"keepit/internal/uploads"
 	builtin "keepit/plugins"
 )
@@ -47,6 +48,7 @@ type App struct {
 	proxy    *guard.Proxy
 	events   *events.Hub
 	uploads  *uploads.Uploads
+	imports  *transfer.Importer
 	search   *search.Index
 	stop     context.CancelFunc
 	ctx      context.Context
@@ -113,8 +115,9 @@ func New(c Config) (*App, error) {
 		}
 	}
 	a.ctx, a.stop = context.WithCancel(context.Background())
+	a.imports = transfer.New(a.Store, a.Jobs, a.uploads, a.events)
 	a.Handler = api.New(api.Config{Store: a.Store, Accounts: users, Jobs: a.Jobs, Search: a.search, Uploads: a.uploads,
-		Events: a.events, Tools: a.Tools, Plugins: set, PublicURL: c.PublicURL, Version: c.Version, Stopping: a.ctx})
+		Imports: a.imports, Events: a.events, Tools: a.Tools, Plugins: set, PublicURL: c.PublicURL, Version: c.Version, Stopping: a.ctx})
 	return a, nil
 }
 
@@ -211,6 +214,7 @@ func (a *App) Disconnect() { a.events.Close() }
 func (a *App) Close() {
 	a.stop()
 	a.events.Close()
+	a.imports.Close()
 	a.Jobs.Stop()
 	a.proxy.Close()
 	a.Store.Close()

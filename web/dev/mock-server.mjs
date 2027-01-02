@@ -64,6 +64,7 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       invites: new Map(),
       items: [],
       uploads: new Map(),
+      imports: new Map(),
       tokens: [],
       shares: [],
       unlocked: new Set(),
@@ -497,6 +498,40 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
     };
   }
 
+  // ----- import -----
+
+  /** Only a rough reading of the file: enough for the screen. A .zip counts as one Keep note. */
+  function startImport(user, data, video) {
+    if (db.imports.get(user.id)?.state === 'running') throw new Fail(409, 'busy', 'An import is already running.');
+    const zip = data.subarray(0, 2).toString() === 'PK';
+    const lines = data.toString().replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+    const head = (lines.shift() ?? '').toLowerCase().split(',');
+    if (!zip && !(head.includes('url') && head.includes('title'))) throw new Fail(400, 'bad_file', 'This is not a Google Keep .zip or a Raindrop .csv file.');
+    const rows = zip ? [null] : lines.map((line) => Object.fromEntries(line.split(',').map((v, n) => [head[n], v])));
+    const status = { state: 'running', kind: zip ? 'keep' : 'raindrop', video, total: rows.length, done: 0, added: 0, existing: 0, skipped: 0, failed: 0, message: '', problems: [] };
+    db.imports.set(user.id, status);
+    later(db.stepMs * 5, () => {
+      for (const [n, row] of rows.entries()) {
+        status.done++;
+        if (row && !/^https?:/.test(row.url)) {
+          status.failed++;
+          status.problems.push({ name: row.title || `Line ${n + 2}`, reason: 'Only web addresses starting with http or https can be saved.' });
+          continue;
+        }
+        const key = row?.url ?? 'keep';
+        if (db.items.some((i) => i.owner === user.id && i.source === key)) {
+          status.existing++;
+          continue;
+        }
+        const item = makeItem({ owner: user.id, source: key, kind: row ? 'article' : 'note', url: row?.url ?? '', title: row?.title ?? 'Imported from Keep' });
+        send(user.id, 'item', view(item));
+        status.added++;
+      }
+      status.state = 'done';
+    });
+    return status;
+  }
+
   // ----- HTTP -----
 
   class Fail {
@@ -692,6 +727,13 @@ export function createMock({ demo = false, stepMs = 250 } = {}) {
       if (!user.pin) throw new Fail(409, 'no_pin', 'Choose a PIN for your private items first.');
     };
     if (query.get('private') === '1' && !open) throw locked();
+    if (is('GET', '/import')) return json(res, 200, db.imports.get(user.id) ?? { state: 'idle', problems: [] });
+    if (is('POST', '/import')) return json(res, 202, startImport(user, await read(req), query.get('video') === '1'));
+    if (is('GET', '/export')) {
+      // an empty zip
+      const empty = Buffer.concat([Buffer.from('PK\x05\x06'), Buffer.alloc(18)]);
+      return file(req, res, empty, 'application/zip', { 'Content-Disposition': 'attachment; filename="keepit-export-mock.zip"' });
+    }
     if (a === 'private') {
       if (b === 'pin') {
         const { pin, password } = await body();

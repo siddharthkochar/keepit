@@ -55,6 +55,23 @@ In lists, `text` is the first 300 characters. `version` rises on every change. `
 2. PUT /uploads/{id}?offset=N, raw bytes -> `{offset}`; wrong offset -> 409 with the right `offset`
 3. GET /uploads/{id} -> `{offset}` to resume. When the last byte arrives the answer also has `item`.
 
+## Import and export
+
+| Call | Meaning |
+|---|---|
+| POST /import?video=1 | the body is the file, raw: a Google Takeout .zip with Keep, or a Raindrop.io .csv (told apart by content) -> 202 status. The import runs in the background. 400 `bad_file`, 409 `busy` (one import per user), 413 `storage_full`. Without `video=1` no videos of links are downloaded |
+| GET /import | -> status of the last import since the server started |
+| GET /export | -> a .zip download: one folder per item with `item.md` and `media/`, and `bookmarks.html` (Netscape bookmark format). Trash is left out. Hidden items are included only while unlocked, so never with an API token. A failure on the way breaks the connection |
+
+```json
+{"state":"idle|running|done|failed","kind":"keep|raindrop","total":0,"done":0,"added":0,"existing":0,"skipped":0,"failed":0,
+ "message":"why the import failed","problems":[{"name":"","reason":""}]}
+```
+
+`skipped` are notes in Keep's trash and empty ones. `problems` (at most 200) also lists notes added without some of their files.
+While locked, a private entry is not named. Importing a file again adds nothing. A link that is already saved keeps
+its title, text, date and files and only gets the missing tags; a Raindrop note left out this way is listed in `problems`. A note from Raindrop stays above the text of the page, also after fetching again.
+
 ## Tags
 
 GET /tags -> `[{name,count}]`, most used first. PATCH /tags/{name} `{name}` renames, or merges if the new name exists.

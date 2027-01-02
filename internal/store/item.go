@@ -65,7 +65,11 @@ type State struct {
 	// said "No" to sharing. A shared tag in neither list waits for an answer.
 	OwnTags   []string `json:"ownTags,omitempty"`
 	NotShared []string `json:"notShared,omitempty"`
-	Written   Written  `json:"written"`
+	// Note is what the user wrote about a link in another app. Fetched text goes
+	// below it. Sources name the entries of an import that led to this item.
+	Note    string   `json:"note,omitempty"`
+	Sources []string `json:"sources,omitempty"`
+	Written Written  `json:"written"`
 }
 
 // Written remembers what the program last put into item.md, so that edits made
